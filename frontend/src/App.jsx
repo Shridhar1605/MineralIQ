@@ -6,7 +6,7 @@ import { useLocation, useResource } from "./hooks";
 import "./styles.css";
 import "./site.css";
 import { Research, Quality, RelationshipList } from "./Research";
-import {Trends, GapAnalysis, ClassifierNotice} from "./Analytics";
+import {Trends, GapAnalysis, ClassifierNotice, displayName} from "./Analytics";
 import { LangContext, STRINGS } from "./i18n";
 import { TrlChip, TrlDetail } from "./trl";
 import {
@@ -817,7 +817,7 @@ function Organisations({ params, navigate, revision }) {
                         navigate({ page: "gaps", relatedOrg: p.org })
                       }
                     >
-                      Shared patent activity
+                      Organisations doing similar work
                     </button>
                   </div>
                   <details className="cofilers">
@@ -860,7 +860,7 @@ function Organisations({ params, navigate, revision }) {
     </>
   );
 }
-function Gaps({ params, navigate, revision, coverage }) {
+function Gaps({ params, navigate, revision }) {
   const selected = params.get("relatedOrg") || "";
   const [draft, setDraft] = useState(selected);
   useEffect(() => setDraft(selected), [selected]);
@@ -871,18 +871,14 @@ function Gaps({ params, navigate, revision, coverage }) {
     revision,
   );
   return (
-    <>
-      <GapAnalysis params={params} navigate={navigate} revision={revision}/>
-      <section className="card">
-        <div className="section-heading">
-          <div>
-            <h2>Shared classified patent activity</h2>
-            <p className="muted">
-              Organisations active in the same mineral and stage, excluding
-              observed co-filers.
-            </p>
-          </div>
-        </div>
+    <GapAnalysis params={params} navigate={navigate} revision={revision}>
+      <section className="card" id="gap-partners" aria-labelledby="gap-partners-h">
+        <h2 id="gap-partners-h">3. Find possible partners</h2>
+        <p className="muted">
+          Enter an organisation to see others with patents on the same
+          minerals and stages. Organisations that already file patents
+          together are left out.
+        </p>
         <form
           className="inline-form"
           onSubmit={(e) => {
@@ -895,11 +891,11 @@ function Gaps({ params, navigate, revision, coverage }) {
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="Choose a name from Organisations"
+              placeholder="For example, CSIR"
               required
             />
           </label>
-          <button className="primary">Find shared activity</button>
+          <button className="primary">Find similar organisations</button>
           <button
             type="button"
             onClick={() => navigate({ page: "organisations" })}
@@ -908,60 +904,67 @@ function Gaps({ params, navigate, revision, coverage }) {
           </button>
         </form>
         {!selected ? (
-          <Empty title="Select an organisation to begin">
-            Open a profile in Organisations or enter its name here. Results are
-            limited to the closest 20 matches.
+          <Empty title="Choose an organisation to begin">
+            Type its name above, or open it under Organisations and select
+            "Organisations doing similar work". Up to 20 are shown, closest
+            first.
           </Empty>
         ) : (
-          <Panel resource={related} label="shared patent activity">
+          <Panel resource={related} label="similar organisations">
             {(r) =>
               r.suggestions.length ? (
-                <div className="related-grid">
-                  {r.suggestions.map((s) => (
-                    <button
-                      key={s.org_b}
-                      onClick={() =>
-                        navigate({
-                          page: "organisations",
-                          organisation: s.org_b,
-                          orgOffset: null,
-                        })
-                      }
-                    >
-                      <strong>{s.org_b}</strong>
-                      <span>
-                        {s.shared_cells.length} shared mineral–stage{" "}
-                        {s.shared_cells.length === 1 ? "cell" : "cells"}
-                      </span>
-                      <small>
-                        {s.shared_cells
-                          .slice(0, 3)
-                          .map(
-                            (c) =>
-                              mineralName(c.mineral) +
-                              " / " +
-                              stageName(c.stage),
-                          )
-                          .join(" · ")}
-                      </small>
-                    </button>
-                  ))}
-                </div>
+                <>
+                  <p>
+                    Organisations with patents on the same topics as{" "}
+                    <strong>{displayName(selected)}</strong>:
+                  </p>
+                  <div className="related-grid">
+                    {r.suggestions.map((s) => (
+                      <button
+                        key={s.org_b}
+                        onClick={() =>
+                          navigate({
+                            page: "organisations",
+                            organisation: s.org_b,
+                            orgOffset: null,
+                          })
+                        }
+                      >
+                        <strong>{displayName(s.org_b)}</strong>
+                        <span>
+                          {s.shared_cells.length} shared{" "}
+                          {s.shared_cells.length === 1 ? "topic" : "topics"}
+                        </span>
+                        <small>
+                          {s.shared_cells
+                            .slice(0, 3)
+                            .map(
+                              (c) =>
+                                mineralName(c.mineral) +
+                                " / " +
+                                stageName(c.stage),
+                            )
+                            .join(" · ")}
+                        </small>
+                      </button>
+                    ))}
+                  </div>
+                </>
               ) : (
-                <Empty title="No shared activity found">
-                  This organisation may have no classified patent cells or no
-                  eligible peers in the current corpus.
+                <Empty title="No similar organisations found">
+                  This organisation has no patents with an assigned mineral and
+                  stage yet, or no other organisation shares its topics.
                 </Empty>
               )
             }
           </Panel>
         )}
         <p className="footnote">
-          Shared activity indicates similarity in indexed patents. It is not a
-          validated collaboration recommendation.
+          Similar patents do not mean two organisations would work well
+          together. Check before contacting them.
         </p>
       </section>
-    </>
+    </GapAnalysis>
   );
 }
 function Alerts({ revision, navigate }) {
@@ -1322,7 +1325,7 @@ export default function App() {
             )}
             {page === "trends" && <Trends params={params} navigate={navigate} revision={revision} />}
             {page === "gaps" && (
-              <Gaps params={params} navigate={navigate} revision={revision} coverage={coverage} />
+              <Gaps params={params} navigate={navigate} revision={revision} />
             )}
             {page === "alerts" && <Alerts revision={revision} navigate={navigate} />}
             {page === "research" && (

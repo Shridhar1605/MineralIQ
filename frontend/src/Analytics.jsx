@@ -1,4 +1,4 @@
-import React, {useEffect,useState} from 'react';
+import React, {useEffect,useRef,useState} from 'react';
 import {query} from './api';
 import {useResource} from './hooks';
 
@@ -12,7 +12,7 @@ const filtersFrom=params=>({start:params.get('analysisStart')||'2025-01-01',end:
 
 function DataPanel({resource,label,children}){
  return <div aria-label={label} aria-busy={resource.loading}>
-  {resource.error&&<p role="alert">{label} could not load. {resource.error.message} <button onClick={resource.retry}>Retry {label}</button></p>}
+  {resource.error&&<p role="alert">{label[0].toUpperCase()+label.slice(1)} could not load. {resource.error.message} <button onClick={resource.retry}>Retry {label}</button></p>}
   {resource.loading&&!resource.data&&<p role="status">Loading {label}…</p>}
   {resource.data&&children(resource.data)}
  </div>;
@@ -106,24 +106,160 @@ function EvidencePanel({kind,params,navigate,revision,filters}){
  </>}</DataPanel></section>;
 }
 
-export function GapAnalysis({params,navigate,revision}){
- const f=filtersFrom(params),matrix=useResource(query('/gaps/candidates',{...f,limit:1}),revision),shortlist=useResource(query('/gaps/candidates',{...f,limit:10}),revision);
- const select=(m,s)=>navigate({cellMineral:m,cellStage:s,ePat:null,eRes:null});
- const m=params.get('cellMineral'),s=params.get('cellStage'),data=matrix.data||shortlist.data;
- const evidence=data?.effective_months.length&&m&&s?{mineral:m,stage:s,relevance:f.relevance,publication_from:f.start,publication_to:f.end,publication_months:data.effective_months.join(','),classified_only:true}:null;
+// ---------------------------------------------------------------------------
+// Gaps & opportunities. Written for readers without a technical background:
+// the answer comes first, every number is said in words, and evidence opens
+// next to whatever was clicked. The ranking itself is the backend's
+// (research share minus patent share, with its screening minimums); this page
+// only presents it.
+
+const SMALL_WORDS=new Set(['of','and','for','the','in','at','on','de']);
+const ACRONYMS=new Set(['iit','nit','iiit','iisc','iiser','csir','srm','sr','vit','barc','drdo','isro','bhu','amu','kiit']);
+// Some sources give organisation names in lower case; show them as names.
+export const displayName=s=>!s||s!==s.toLowerCase()?s:s.replace(/[a-z]+/g,(w,i)=>ACRONYMS.has(w)?w.toUpperCase():i&&SMALL_WORDS.has(w)?w:w[0].toUpperCase()+w.slice(1));
+// Whole percentages, with one decimal below 10% so small shares never read as 0%.
+const pct=v=>{const p=100*v;if(p>0&&p<0.1)return '<0.1';return p>=10||p===0?String(Math.round(p)):p.toFixed(1).replace(/\.0$/,'');};
+const longDate=d=>new Date(d+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+const cellKey=(m,s)=>m+'|'+s;
+
+const STATUS={
+ research:{label:'Research ahead',long:'Research ahead of patents: possible opportunity'},
+ patents:{label:'Patents ahead',long:'Patents ahead of research'},
+ few:{label:'Too few records',long:'Too few records to compare'},
+ none:{label:'Nothing found',long:'No records found'},
+};
+
+function cellStatus(c,candidates,minimum,screened){
+ if(c.empty)return 'none';
+ if(candidates.has(cellKey(c.mineral,c.stage)))return 'research';
+ if(screened&&c.difference_pp<0&&c.patents>=minimum)return 'patents';
+ return 'few';
+}
+
+function monthsText(months){
+ if(!months.length)return 'no months';
+ if(months.length===1)return monthName(months[0]);
+ return `${monthName(months[0])} to ${monthName(months[months.length-1])}`;
+}
+
+function jumpTo(id){
+ const el=document.getElementById(id);if(!el)return;
+ el.scrollIntoView({behavior:'smooth',block:'start'});
+ const heading=el.querySelector('h2');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+}
+
+function ShareBars({c}){
+ return <div className="share-bars" aria-hidden="true">
+  <span>Research papers</span><span className="share-track"><i className="research" style={{width:`${Math.max(1,100*c.research_share)}%`}}/></span><b>{pct(c.research_share)}%</b>
+  <span>Patents</span><span className="share-track"><i className="patents" style={{width:`${Math.max(1,100*c.patent_share)}%`}}/></span><b>{pct(c.patent_share)}%</b>
+ </div>;
+}
+
+function CellEvidence({mineral,stage,data,f,params,navigate,revision,onClose,focus}){
+ const ref=useRef(null);
+ useEffect(()=>{if(focus.current&&ref.current){focus.current=false;ref.current.scrollIntoView({behavior:'smooth',block:'nearest'});ref.current.querySelector('h3')?.focus({preventScroll:true});}},[mineral,stage]);
+ if(!data.effective_months.length)return null;
+ const filters={mineral,stage,relevance:f.relevance,publication_from:f.start,publication_to:f.end,publication_months:data.effective_months.join(','),classified_only:true};
+ return <section ref={ref} className="gap-evidence" aria-label="Selected cell evidence">
+  <div className="section-heading"><h3 tabIndex={-1}>Papers and patents: {name(minerals,mineral)} · {name(stages,stage)}</h3><button onClick={onClose}>Close</button></div>
+  <p className="muted">Published {monthsText(data.effective_months)}. Open any title to read its summary.</p>
+  <div className="two-columns">
+   <EvidencePanel kind="publication" params={params} navigate={navigate} revision={revision} filters={filters}/>
+   <EvidencePanel kind="patent" params={params} navigate={navigate} revision={revision} filters={filters}/>
+  </div>
+ </section>;
+}
+
+function OpportunityCard({c,rank,selected,onSelect,evidence}){
+ const orgs=c.organisations.map(([o])=>displayName(o));
+ return <li className="opportunity">
+  <div className="opportunity-head">
+   <span className="opportunity-rank" aria-hidden="true">{rank}</span>
+   <h3>{name(minerals,c.mineral)} · {name(stages,c.stage)}</h3>
+   <span className="gap-tag research">Research ahead</span>
+  </div>
+  <p className="opportunity-summary"><strong>{pct(c.research_share)}%</strong> of all research papers are on this topic, but only <strong>{pct(c.patent_share)}%</strong> of all patents.
+   That is {n(c.research)} research papers against {n(c.patents)} patents.</p>
+  <ShareBars c={c}/>
+  {orgs.length>0&&<p className="muted">Most active: {orgs.slice(0,3).join(', ')}{orgs.length>3?` and ${orgs.length-3} more`:''}.</p>}
+  <button className={selected?'':'primary'} aria-expanded={selected} aria-label={`${selected?'Hide':'See'} the papers and patents for ${name(minerals,c.mineral)} · ${name(stages,c.stage)}`} onClick={onSelect}>{selected?'Hide the papers and patents':'See the papers and patents'}</button>
+  {selected&&evidence}
+ </li>;
+}
+
+function SelectionBar({params,navigate,data}){
+ const f=filtersFrom(params);
+ const parts=[`${longDate(f.start)} to ${longDate(f.end)}`,f.mineral?name(minerals,f.mineral):'All minerals',f.stage?name(stages,f.stage):'All stages'];
+ if(f.relevance==='include_uncertain')parts.push('including uncertain topics');
+ return <div className="card gap-selection">
+  <p><strong>Showing:</strong> {parts.join(' · ')}</p>
+  {data&&<p className="muted">Comparisons use the {data.effective_months.length} {data.effective_months.length===1?'month':'months'} with complete research collection: {monthsText(data.effective_months)}.</p>}
+  <details><summary>Change dates, mineral or stage</summary><Filters params={params} navigate={navigate}/></details>
+ </div>;
+}
+
+function HowWorkedOut({d}){
+ return <details className="how-worked-out"><summary>How these results are worked out</summary>
+  <p>For each mineral and stage, we compare two shares: the share of all research papers on that topic, and the share of all patents on it. Where research has a clearly larger share, India's research may be ahead of its patents. That can point to technology worth developing further.</p>
+  <p>A topic is listed only if it has at least {d.screening?.minimum_research_in_cell??5} research papers, and only if there are at least {d.screening?.minimum_records_per_corpus??20} papers and {d.screening?.minimum_records_per_corpus??20} patents overall. This period has {n(d.totals.research)} research papers and {n(d.totals.patents)} patents. One record can cover more than one topic.</p>
+  <p>These results help decide what to look at more closely. They do not show that a technology works, can be sold, or is free to use.</p>
+  <ClassifierNotice classifier={d.classifier}/>
+  <CoverageNotes data={d}/>
+ </details>;
+}
+
+export function GapAnalysis({params,navigate,revision,children}){
+ const f=filtersFrom(params);
+ const resource=useResource(query('/gaps/candidates',{...f,limit:30}),revision);
+ const [showAll,setShowAll]=useState(false);
+ const focus=useRef(false);
+ const m=params.get('cellMineral'),s=params.get('cellStage');
+ const select=(mineral,stage)=>{const same=m===mineral&&s===stage;focus.current=!same;navigate({cellMineral:same?null:mineral,cellStage:same?null:stage,ePat:null,eRes:null});};
+ const close=()=>navigate({cellMineral:null,cellStage:null,ePat:null,eRes:null});
+ const d=resource.data;
+ // Arriving from an organisation profile: once the content above has loaded
+ // (so the position is final), go straight to the partner section.
+ const org=params.get('relatedOrg'),scrolledFor=useRef('');
+ useEffect(()=>{if(d&&org&&scrolledFor.current!==org){scrolledFor.current=org;jumpTo('gap-partners');}},[d,org]);
+ const evidence=d&&m&&s&&<CellEvidence key={cellKey(m,s)} mineral={m} stage={s} data={d} f={f} params={params} navigate={navigate} revision={revision} onClose={close} focus={focus}/>;
+ const candidates=d?.candidates||[];
+ const shown=showAll?candidates:candidates.slice(0,3);
+ const inCard=shown.some(c=>c.mineral===m&&c.stage===s);
+ const candidateKeys=new Set(candidates.map(c=>cellKey(c.mineral,c.stage)));
+ const minimum=d?.screening?.minimum_research_in_cell??5;
+ const screened=Boolean(d&&!d.reason);
  return <>
-  <div className="page-head"><div><p className="eyebrow">RESEARCH PLANNING</p><h1>Areas for investigation.</h1><p className="lede">Find differences in classified research and patent activity, then inspect the records behind each signal.</p></div></div>
-  <Filters params={params} navigate={navigate}/>
-  <section className="card"><h2>Comparable activity matrix</h2><DataPanel resource={matrix} label="comparable matrix">{d=><>
-   <ClassifierNotice classifier={d.classifier}/><p>Each cell shows patents / research publications in the effective months. Empty cells mean no observed activity.</p>
-   <div className="table-scroll"><table className="analysis-table comparison-matrix"><caption>Minerals and value-chain stages in completed research periods</caption><thead><tr><th>Mineral</th>{stages.map(([id,label])=><th key={id}>{label}</th>)}</tr></thead><tbody>{minerals.map(([id,label])=><tr key={id}><th>{label}</th>{stages.map(([sid])=>{const c=d.cells.find(c=>c.mineral===id&&c.stage===sid);return <td key={sid}><button disabled={!d.effective_months.length} aria-pressed={m===id&&s===sid} aria-label={`${label}, ${name(stages,sid)}: ${c.patents} patents, ${c.research} research publications`} onClick={()=>select(id,sid)}><strong>{n(c.patents)} / {n(c.research)}</strong>{c.empty&&<small>No observed activity</small>}</button></td>;})}</tr>)}</tbody></table></div>
-   <CoverageNotes data={d}/>
-  </>}</DataPanel></section>
-  <section className="card"><h2>Evidence-backed shortlist</h2><DataPanel resource={shortlist} label="investigation shortlist">{d=><>
-   <p>{d.denominator_note}</p><p>Comparison corpus: {n(d.totals.patents)} patents and {n(d.totals.research)} research publications. Screening requires five research records per cell and 20 records in each corpus.</p>
-   {d.candidates.length?<ol className="investigation-list">{d.candidates.map(c=><li key={c.mineral+c.stage}><div className="section-heading"><h3>{name(minerals,c.mineral)} · {name(stages,c.stage)}</h3><span className="share-difference">+{c.difference_pp.toFixed(1)} percentage points</span></div><p>{n(c.research)} research publications ({(100*c.research_share).toFixed(1)}% of research) / {n(c.patents)} patents ({(100*c.patent_share).toFixed(1)}% of patents)</p><p className="muted">Observed organisations: {c.organisations.map(([o])=>o).join('; ')||'Not supplied'}</p><details><summary>Preview supporting records</summary>{[['research','Research publications'],['patents','Patents']].map(([key,label])=><div key={key}><h4>{label}</h4><ul>{c.evidence[key].map(r=><li key={r.id}><button className="text-button" onClick={()=>navigate({record:r.id})}>{r.title}</button>{r.source_url&&<> · <a href={r.source_url} target="_blank" rel="noreferrer">Source</a></>}</li>)}</ul></div>)}</details><button onClick={()=>select(c.mineral,c.stage)}>Inspect evidence: {name(minerals,c.mineral)} · {name(stages,c.stage)}</button></li>)}</ol>:<p>{d.reason}</p>}
-   <p className="notice">These signals guide further investigation. They do not establish a validated opportunity, technology transfer, commercial viability or freedom to operate.</p>
-  </>}</DataPanel></section>
-  {evidence&&<section className="card" aria-label="Selected cell evidence"><h2>{name(minerals,m)} · {name(stages,s)} evidence</h2><p>Effective months: {data.effective_months.map(monthName).join(', ')}. Links below use the same dates and relevance selection as the matrix.</p><div className="two-columns"><EvidencePanel kind="patent" params={params} navigate={navigate} revision={revision} filters={evidence}/><EvidencePanel kind="publication" params={params} navigate={navigate} revision={revision} filters={evidence}/></div></section>}
+  <div className="page-head"><div><p className="eyebrow">GAPS &amp; OPPORTUNITIES</p><h1>Where is India's research ahead of its patents?</h1>
+   <p className="lede">When many research papers but few patents cover a topic, there may be technology ready to be developed further. This page compares the two for each mineral and each stage from mining to recycling.</p></div></div>
+  <nav className="page-toc" aria-label="On this page"><strong>On this page:</strong>
+   {[['gap-top','1. Top opportunities'],['gap-map','2. Map of all minerals and stages'],['gap-partners','3. Find possible partners']].map(([id,label])=><a key={id} href={'#'+id} onClick={e=>{e.preventDefault();jumpTo(id);}}>{label}</a>)}
+  </nav>
+  <SelectionBar params={params} navigate={navigate} data={d}/>
+  <p className="notice gap-caution"><strong>Early findings.</strong> Topics are assigned automatically and have not yet been checked by experts. Use these results to choose what to examine, not as final conclusions.</p>
+  <DataPanel resource={resource} label="the comparison">{d=><>
+   <section className="card" id="gap-top" aria-labelledby="gap-top-h">
+    <h2 id="gap-top-h">1. Top opportunities</h2>
+    {candidates.length?<>
+     <p className="muted">Topics where research is most ahead of patents, largest gap first.</p>
+     <ol className="opportunity-list">{shown.map((c,i)=><OpportunityCard key={cellKey(c.mineral,c.stage)} c={c} rank={i+1} selected={m===c.mineral&&s===c.stage} onSelect={()=>select(c.mineral,c.stage)} evidence={evidence}/>)}</ol>
+     {candidates.length>3&&<button className="text-button" aria-expanded={showAll} onClick={()=>setShowAll(!showAll)}>{showAll?'Show only the top 3':`Show all ${candidates.length} opportunities`}</button>}
+    </>:<p>{d.reason||'No topic has research clearly ahead of patents for this selection. Try a longer period or all minerals.'}</p>}
+    <HowWorkedOut d={d}/>
+   </section>
+   <section className="card" id="gap-map" aria-labelledby="gap-map-h">
+    <h2 id="gap-map-h">2. Map of all minerals and stages</h2>
+    <p className="muted">Each box is one mineral at one stage. Select a box to see its records.</p>
+    {d.totals.research>0&&d.totals.patents>0&&<p className="gap-why-share">There are {n(d.totals.research)} research papers and {n(d.totals.patents)} patents in this period, so the boxes compare <strong>percentages</strong>, not raw counts. A box is “research ahead” when its share of all papers is larger than its share of all patents.</p>}
+    <ul className="gap-legend" aria-label="What the colours mean">{Object.entries(STATUS).map(([k,v])=><li key={k}><span className={`gap-swatch ${k}`} aria-hidden="true"/>{v.long}</li>)}</ul>
+    <p className="scroll-hint muted">Scroll sideways to see every stage.</p>
+    <div className="table-scroll"><table className="analysis-table comparison-matrix"><caption>Research papers and patents by mineral and stage</caption>
+     <thead><tr><th scope="col">Mineral</th>{stages.map(([id,label])=><th scope="col" key={id}>{label}</th>)}</tr></thead>
+     <tbody>{minerals.map(([id,label])=><tr key={id}><th scope="row">{label}</th>{stages.map(([sid])=>{const c=d.cells.find(c=>c.mineral===id&&c.stage===sid);const st=cellStatus(c,candidateKeys,minimum,screened);
+      return <td key={sid}><button className={`gap-cell ${st}`} disabled={!d.effective_months.length} aria-pressed={m===id&&s===sid} aria-label={`${label}, ${name(stages,sid)}: ${STATUS[st].long}. ${c.research} research papers (${pct(c.research_share)}% of all papers), ${c.patents} patents (${pct(c.patent_share)}% of all patents)`} onClick={()=>select(id,sid)}>
+       <span className="gap-cell-status">{STATUS[st].label}</span><span>Papers: <b>{n(c.research)}</b>{c.empty?'':` (${pct(c.research_share)}%)`}</span><span>Patents: <b>{n(c.patents)}</b>{c.empty?'':` (${pct(c.patent_share)}%)`}</span></button></td>;})}</tr>)}</tbody></table></div>
+    {!inCard&&evidence}
+   </section>
+  </>}</DataPanel>
+  {children}
  </>;
 }
