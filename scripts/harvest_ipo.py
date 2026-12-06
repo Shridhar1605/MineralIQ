@@ -166,7 +166,9 @@ def pdf_to_text(pdf_path):
         sys.exit("pdftotext not found: brew install poppler  (or apt-get install poppler-utils)")
     txt = pdf_path.with_suffix(".txt")
     if not txt.exists():
-        subprocess.run(["pdftotext", str(pdf_path), str(txt)], check=True)
+        tmp = txt.with_suffix('.txt.part')
+        subprocess.run(["pdftotext", str(pdf_path), str(tmp)], check=True)
+        tmp.replace(txt)
     return txt.read_text(encoding="utf-8", errors="replace")
 
 
@@ -278,7 +280,7 @@ def main():
         for f in failed:
             print("  ", *f)
     print(f"TOTAL records parsed={total} new candidates={kept} -> {OUT.relative_to(ROOT)}")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

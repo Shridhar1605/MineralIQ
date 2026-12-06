@@ -57,7 +57,10 @@ def test_schema_contract_v1():
 def test_compose_one_command_stack():
     yml = COMPOSE.read_text()
     assert "db:" in yml and "postgres:15-alpine" in yml and "api:" in yml
-    assert "/docker-entrypoint-initdb.d/001_schema.sql" in yml
+    # Incremental migrations must run on existing volumes as well as fresh DBs.
+    assert '"scripts/live_feed.py", "migrate"' in yml
+    assert 'service_completed_successfully' in yml
+    assert 'worker:' in yml
 
 
 def test_compose_api_build_context_is_repo_root():
@@ -79,10 +82,12 @@ def test_dockerfile_copy_paths_exist_in_build_context():
     """Every COPY source must exist relative to the build context (repo root),
     otherwise `docker compose up --build` fails before the API ever starts."""
     lines = (ROOT / "backend" / "Dockerfile").read_text().splitlines()
-    copies = [l.split()[1] for l in lines if l.strip().startswith("COPY ")]
+    # Cross-stage copies refer to the named build stage, not the host tree.
+    copies = [src for line in lines if line.strip().startswith("COPY ")
+              and not line.split()[1].startswith('--from=') for src in line.split()[1:-1]]
     assert copies, "Dockerfile has no COPY instructions"
     for src in copies:
-        assert (ROOT / src).exists(), f"COPY source missing from build context: {src}"
+        assert list(ROOT.glob(src)), f"COPY source missing from build context: {src}"
 
 
 def test_dockerfile_layout_matches_path_helpers():

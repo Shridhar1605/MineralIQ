@@ -1,4 +1,4 @@
-"""Stage 1 volume check for replacement patent sources: EPO OPS and Lens.org.
+"""Patent source quality probes: supplemental EPO OPS and optional Lens.org.
 
 Why this exists: the Google Patents BigQuery spike showed that a count can
 mislead. That dataset holds 83,504 Indian records but only 238 have a title,
@@ -24,7 +24,7 @@ Usage:
   python3 scripts/source_probe.py --only lens
 """
 import argparse
-import base64
+import os
 import json
 import pathlib
 import sys
@@ -34,10 +34,8 @@ import urllib.parse
 import urllib.request
 
 CONF = pathlib.Path.home() / ".config" / "mineraliq"
-OPS_CREDS = CONF / "epo_ops.json"
 LENS_TOKEN = CONF / "lens_token"
 
-OPS_BASE = "https://ops.epo.org/3.2"
 LENS_SEARCH = "https://api.lens.org/patent/search"
 
 PILOT = {
@@ -48,7 +46,6 @@ PILOT = {
     "NI": ["nickel", "laterite"],
 }
 SINCE_YEAR = 2010
-PAUSE_S = 2.5          # stays well under per-minute search limits
 UA = "MineralIQ-CMiH2026/0.1 (academic hackathon prototype)"
 
 
@@ -86,90 +83,23 @@ def _sample_quality(samples):
 # --------------------------------------------------------------------------- #
 # EPO Open Patent Services
 # --------------------------------------------------------------------------- #
-def ops_token():
-    creds = json.loads(OPS_CREDS.read_text())
-    basic = base64.b64encode(f"{creds['key']}:{creds['secret']}".encode()).decode()
-    status, _, body = _request(
-        f"{OPS_BASE}/auth/accesstoken",
-        data=b"grant_type=client_credentials",
-        headers={"Authorization": f"Basic {basic}",
-                 "Content-Type": "application/x-www-form-urlencoded"},
-        method="POST")
-    if status != 200:
-        raise RuntimeError(f"OPS auth failed [{status}]: {body[:200]}")
-    return json.loads(body)["access_token"]
-
-
-def ops_search(token, cql, constituent="", rng="1-1"):
-    path = "/rest-services/published-data/search" + (f"/{constituent}" if constituent else "")
-    url = f"{OPS_BASE}{path}?" + urllib.parse.urlencode({"q": cql, "Range": rng})
-    status, headers, body = _request(url, headers={"Authorization": f"Bearer {token}",
-                                                   "Accept": "application/json"})
-    throttle = headers.get("X-Throttling-Control") or headers.get("x-throttling-control")
-    time.sleep(PAUSE_S)
-    return status, body, throttle
-
-
-def _ops_total(body):
-    d = json.loads(body)
-    return int(d["ops:world-patent-data"]["ops:biblio-search"]["@total-result-count"])
-
-
-def _ops_text(node):
-    if isinstance(node, list):
-        en = [n for n in node if isinstance(n, dict) and n.get("@lang") == "en"]
-        node = (en or node)[0] if (en or node) else {}
-    if isinstance(node, dict):
-        if "$" in node:
-            return node["$"]
-        if "p" in node:
-            return _ops_text(node["p"])
-    return ""
-
-
 def probe_ops():
+    """Use the production client, parser, quota accounting and five-mineral probe."""
     print("\n=== EPO Open Patent Services ===")
-    if not OPS_CREDS.exists():
-        print(f"  no credentials at {OPS_CREDS}; skipping")
+    if not os.getenv('DATABASE_URL'):
+        print('  configure DATABASE_URL and run scripts/live_feed.py migrate first')
         return None
-    token = ops_token()
-    print("  authenticated")
-    date = f'pd within "{SINCE_YEAR} 2026"'
-    counts = {}
-    status, body, throttle = ops_search(token, f"pn=IN and {date}")
-    if status != 200:
-        print(f"  search failed [{status}]: {body[:240]}")
-        return None
-    counts["ALL_IN"] = _ops_total(body)
-    print(f"  Indian publications {SINCE_YEAR}+ : {counts['ALL_IN']:,}")
-    if throttle:
-        print(f"  throttling header            : {throttle}")
-    for mineral, terms in PILOT.items():
-        cql = f'pn=IN and {date} and ta any "{" ".join(terms)}"'
-        status, body, _ = ops_search(token, cql)
-        counts[mineral] = _ops_total(body) if status == 200 else f"error {status}"
-        shown = f"{counts[mineral]:,}" if isinstance(counts[mineral], int) else counts[mineral]
-        print(f"  {mineral:4s} title/abstract matches  : {shown}")
-
-    # Is the content real, or stubs? Pull a small biblio sample.
-    cql = f'pn=IN and {date} and ta any "{" ".join(PILOT["LI"] + PILOT["REE"])}"'
-    status, body, _ = ops_search(token, cql, constituent="biblio", rng="1-10")
-    samples = []
-    if status == 200:
-        docs = json.loads(body)["ops:world-patent-data"]["ops:biblio-search"]["ops:search-result"]
-        docs = docs.get("exchange-documents", [])
-        docs = docs if isinstance(docs, list) else [docs]
-        for d in docs:
-            ex = d.get("exchange-document", {})
-            bib = ex.get("bibliographic-data", {})
-            samples.append({"id": f"{ex.get('@country','')}{ex.get('@doc-number','')}{ex.get('@kind','')}",
-                            "title": _ops_text(bib.get("invention-title", {})),
-                            "abstract": _ops_text(ex.get("abstract", {}))})
-    t, a = _sample_quality(samples)
-    print(f"  sample of {len(samples)}: {t:.0%} have a title, {a:.0%} have an abstract")
-    for s in samples[:4]:
-        print(f"    {s['id']:18s} {s['title'][:70]}")
-    return {"source": "epo_ops", "counts": counts, "sample_title": t, "sample_abstract": a}
+    root = pathlib.Path(__file__).resolve().parents[1]
+    sys.path.insert(0,str(root/'backend/app'))
+    from ingest.live import OPSHarvester
+    from storage.postgres import PostgresRepository
+    repository = PostgresRepository()
+    with repository.feed_lock():
+        report = OPSHarvester(repository).probe()
+    n = sum(r['sample'] for r in report.values())
+    return {'source':'epo_ops', 'counts':{m:r['matches'] for m,r in report.items()},
+            'sample_title':sum(r['with_title'] for r in report.values())/n if n else 0,
+            'sample_abstract':sum(r['with_abstract'] for r in report.values())/n if n else 0}
 
 
 # --------------------------------------------------------------------------- #

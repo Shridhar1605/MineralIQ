@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1120" viewBox="0 0 1600 1120" role="img" aria-labelledby="title desc">
+<title id="title">MineralIQ application architecture and workflow</title><desc id="desc">A scheduled Python worker collects patents, papers and projects, prepares the records, stores them in PostgreSQL, and makes them available through a FastAPI backend and React browser workspace. Saved records support evidence-based candidate links, alerts and independent human quality review.</desc>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M1 1 L8 5 L1 9" fill="none" stroke="#285CC4" stroke-width="2"/></marker></defs>
+<rect width="1600" height="1120" fill="#F3F6FA"/>
+<style>text{font-family:Arial,Helvetica,sans-serif;fill:#17324D}.title{font-size:46px;font-weight:700}.subtitle{font-size:25px;fill:#52677C}.heading{font-size:28px;font-weight:700}.body{font-size:24px}.small{font-size:22px;fill:#52677C}.label{font-size:21px;fill:#285CC4;font-weight:700}.number{font-size:24px;fill:white;font-weight:700}.line{stroke:#285CC4;stroke-width:3;fill:none;marker-end:url(#arrow)}.divider{stroke:#DCE5EE;stroke-width:2}</style>
+<text x="60" y="78" class="title">MineralIQ — how the application works</text>
+<text x="60" y="124" class="subtitle">Collect real data → organise it → keep the evidence → explore and review</text>
+<circle cx="79" cy="201" r="21" fill="#285CC4"/>
+<text x="72" y="209" class="number">1</text>
+<text x="112" y="210" class="heading">Sources</text>
+<circle cx="449" cy="201" r="21" fill="#285CC4"/>
+<text x="442" y="209" class="number">2</text>
+<text x="482" y="210" class="heading">Background worker</text>
+<circle cx="834" cy="201" r="21" fill="#285CC4"/>
+<text x="827" y="209" class="number">3</text>
+<text x="867" y="210" class="heading">Database</text>
+<circle cx="1194" cy="201" r="21" fill="#285CC4"/>
+<text x="1187" y="209" class="number">4</text>
+<text x="1227" y="210" class="heading">Your workspace</text>
+<rect x="60" y="240" width="310" height="390" rx="20" fill="white" stroke="#D5E0EB" stroke-width="2"/>
+<rect x="430" y="240" width="325" height="390" rx="20" fill="white" stroke="#D5E0EB" stroke-width="2"/>
+<rect x="815" y="240" width="300" height="390" rx="20" fill="white" stroke="#D5E0EB" stroke-width="2"/>
+<rect x="1175" y="240" width="365" height="390" rx="20" fill="white" stroke="#D5E0EB" stroke-width="2"/>
+<text x="85" y="285" class="heading">Patent publications</text>
+<text x="85" y="321" class="small">IPO journals + EPO OPS</text>
+<path d="M85 346 H345" class="divider"/>
+<text x="85" y="384" class="heading">Research papers</text>
+<text x="85" y="420" class="body">OpenAlex</text>
+<path d="M85 447 H345" class="divider"/>
+<text x="85" y="485" class="heading">Research projects</text>
+<text x="85" y="523" class="body">CSIR-NML +</text>
+<text x="85" y="557" class="body">Ministry of Mines</text>
+<text x="85" y="601" class="small">Public source evidence</text>
+<text x="455" y="286" class="heading">Python ingestion</text>
+<text x="455" y="334" class="body">Read PDFs and APIs</text>
+<text x="455" y="379" class="body">Clean and validate</text>
+<text x="455" y="424" class="body">Match duplicate records</text>
+<text x="455" y="469" class="body">Label minerals / stages</text>
+<text x="455" y="514" class="body">Resolve organisations</text>
+<text x="455" y="597" class="small">Save progress; retry failures</text>
+<text x="840" y="286" class="heading">PostgreSQL</text>
+<text x="840" y="334" class="body">Patents, papers, projects</text>
+<text x="840" y="381" class="body">Original source evidence</text>
+<text x="840" y="428" class="body">Updates and checkpoints</text>
+<text x="840" y="475" class="body">Links, alerts and reviews</text>
+<text x="840" y="582" class="label">One source of truth</text>
+<rect x="1195" y="260" width="325" height="124" rx="20" fill="#EEF3FE" stroke="#CFDCFA" stroke-width="2"/>
+<text x="1215" y="300" class="heading">FastAPI backend</text>
+<text x="1215" y="339" class="small">Search + analytics cache</text>
+<path d="M1357 389 V420" class="line"/>
+<rect x="1195" y="430" width="325" height="178" rx="20" fill="#EDF8F5" stroke="#B8DCD6" stroke-width="2"/>
+<text x="1215" y="473" class="heading">React browser app</text>
+<text x="1215" y="516" class="small">Search • records • maps</text>
+<text x="1215" y="548" class="small">Organisations • gaps</text>
+<text x="1215" y="580" class="small">Links • alerts • reviews</text>
+<path d="M376 435 H421" class="line"/>
+<path d="M761 435 H806" class="line"/>
+<path d="M1121 324 H1166" class="line"/>
+<text x="450" y="675" class="small">Daily at 02:00 IST · background retries · resumable backfill</text>
+<text x="60" y="734" class="heading">Saved records also support three ongoing workflows</text>
+<rect x="60" y="770" width="470" height="210" rx="20" fill="white" stroke="#D5E0EB" stroke-width="2"/>
+<rect x="565" y="770" width="470" height="210" rx="20" fill="white" stroke="#D5E0EB" stroke-width="2"/>
+<rect x="1070" y="770" width="470" height="210" rx="20" fill="white" stroke="#D5E0EB" stroke-width="2"/>
+<text x="85" y="812" class="heading">Connect research and patents</text>
+<text x="85" y="858" class="small">Find explicit references or shared topics.</text>
+<text x="85" y="892" class="small">Keep evidence for every suggested link.</text>
+<text x="85" y="949" class="label">Candidate links need review</text>
+<text x="590" y="812" class="heading">Notify you of new records</text>
+<text x="590" y="858" class="small">Check saved alert subscriptions.</text>
+<text x="590" y="892" class="small">Keep matching events in the app inbox.</text>
+<text x="590" y="949" class="label">New records trigger alert checks</text>
+<text x="1095" y="812" class="heading">Measure quality with people</text>
+<text x="1095" y="858" class="small">Review a frozen, representative sample.</text>
+<text x="1095" y="892" class="small">Check labels, organisations and links.</text>
+<text x="1095" y="949" class="label">Independent reviews still pending</text>
+<rect x="60" y="1010" width="1480" height="70" rx="20" fill="#FFF6E6" stroke="#ECD2A5" stroke-width="2"/>
+<text x="85" y="1054" class="small">“Live” means scheduled updates. Labels, candidate links and gap conclusions are not yet independently validated.</text>
+</svg>

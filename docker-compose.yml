@@ -1,50 +1,91 @@
+x-feed: &feed
+  image: mineraliq:local
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  environment:
+    DATABASE_URL: postgresql://${POSTGRES_USER:-mineraliq}:${POSTGRES_PASSWORD:-mineraliq}@db:5432/${POSTGRES_DB:-mineraliq}
+  volumes:
+    - ./data:/srv/data
+
 services:
   db:
     image: postgres:15-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-mineraliq}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mineraliq}
       POSTGRES_DB: ${POSTGRES_DB:-mineraliq}
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./db/schema_v1.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mineraliq"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 3s
       retries: 10
 
-  # Stage 1: only db is required for the s1 gate. Graph + search are
-  # descoping-ladder steps 1-2: uncomment when memory allows (>6GB free).
-  # neo4j:
-  #   image: neo4j:5-community
-  #   environment:
-  #     NEO4J_AUTH: neo4j/mineraliq
-  #   ports: ["7474:7474", "7687:7687"]
-  #   volumes: [neo4jdata:/data]
-  # opensearch:
-  #   image: opensearchproject/opensearch:2
-  #   environment:
-  #     discovery.type: single-node
-  #     OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
-  #   ports: ["9200:9200"]
-  #   volumes: [osdata:/usr/share/opensearch/data]
-
-  api:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+  migrate:
+    <<: *feed
+    command: ["python", "scripts/live_feed.py", "migrate"]
     depends_on:
       db:
         condition: service_healthy
+
+  api:
+    <<: *feed
+    # Credentials are needed only in the worker, never the API service.
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-mineraliq}:${POSTGRES_PASSWORD:-mineraliq}@db:5432/${POSTGRES_DB:-mineraliq}
+      MINERALIQ_ASSISTANT_ENDPOINT: ${MINERALIQ_ASSISTANT_ENDPOINT:-http://inference:8010}
+      MINERALIQ_ASSISTANT_TOKEN: ${MINERALIQ_INFERENCE_TOKEN:-}
+      MINERALIQ_ASSISTANT_TIMEOUT: ${MINERALIQ_ASSISTANT_TIMEOUT:-90}
+    volumes: []
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+
+  worker:
+    <<: *feed
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mineraliq}:${POSTGRES_PASSWORD:-mineraliq}@db:5432/${POSTGRES_DB:-mineraliq}
+      EPO_OPS_KEY: ${EPO_OPS_KEY:-}
+      EPO_OPS_SECRET: ${EPO_OPS_SECRET:-}
+      EPO_OPS_CREDENTIALS: /run/ops-credentials.json
+      OPENALEX_API_KEY: ${OPENALEX_API_KEY:-}
+      RESEARCH_DAILY_REQUEST_LIMIT: ${RESEARCH_DAILY_REQUEST_LIMIT:-250}
+      RESEARCH_RUN_PAGE_LIMIT: ${RESEARCH_RUN_PAGE_LIMIT:-50}
+      OPS_WEEKLY_BUDGET_BYTES: ${OPS_WEEKLY_BUDGET_BYTES:-3500000000}
+    command: ["python", "scripts/live_feed.py", "serve"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  inference:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.inference
+      args:
+        TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+    environment:
+      MINERALIQ_INFERENCE_TOKEN: ${MINERALIQ_INFERENCE_TOKEN:-}
+      MINERALIQ_GENERATION_MODEL: ${MINERALIQ_GENERATION_MODEL:-Qwen/Qwen3-4B-Instruct-2507}
+      MINERALIQ_GENERATION_REVISION: ${MINERALIQ_GENERATION_REVISION:-037f4b53a3e4d13b6537c31f9961b4b84b531b32}
+      MINERALIQ_GENERATION_CONCURRENCY: ${MINERALIQ_GENERATION_CONCURRENCY:-1}
+      MINERALIQ_GENERATION_MIN_RAM_BYTES: ${MINERALIQ_GENERATION_MIN_RAM_BYTES:-}
+      MINERALIQ_ENCODER_THREADS: ${MINERALIQ_ENCODER_THREADS:-2}
+      HF_HUB_DISABLE_XET: "1"
+    ports:
+      - "127.0.0.1:8010:8010"
+    volumes:
+      - modeldata:/srv/models
+    restart: unless-stopped
 
 volumes:
+  modeldata:
   pgdata:
-  # neo4jdata:
-  # osdata:

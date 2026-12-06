@@ -1,0 +1,43 @@
+flowchart TD
+    Sources["Intended sources"] --> Patents["Implemented: IPO + EPO OPS patent feed"]
+    Sources --> Research["Implemented pilot: OpenAlex + NML + Ministry live feeds"]
+    Patents --> Raw["Implemented: retained source observations and raw payloads"]
+    Research --> Raw
+    Raw --> Identity["Implemented: canonical application identities, aliases and provenance"]
+    Identity --> Labels["Provisional AI classification; independent validation pending"]
+    Labels --> Orgs["Partial: organisation aliases; independent entity validation pending"]
+    Orgs --> DB[("Implemented: PostgreSQL + revision/checkpoints")]
+    DB --> Search["Implemented: ranked search, facets and record evidence"]
+    DB --> Workspace["Implemented: bounded directory, profiles, activity matrix and coverage"]
+    DB --> Alerts["Implemented: automatic durable local alert events"]
+    DB --> Graph["Partial: graph builder and count export"]
+    Research --> Links["Implemented: evidence-based project / publication / patent links; independent validation pending"]
+    DB --> Links
+    DB --> Trends["Implemented: monthly publication trends and retrieval coverage"]
+    Links -.-> Networks["Missing: conversion trends and richer network analytics"]
+    DB --> Gaps["Implemented screening: completed-period share comparison and supporting evidence; expert review pending"]
+    Research --> Gaps
+    Gaps -.-> Review["Pending external validation: expert gap review"]
+    Labels -.-> Quality["Implemented review workflow: frozen real-data benchmark; independent human labels pending"]
+    Orgs -.-> Quality
+    DB --> AI["Completed: 2,232 AI assessments + 394 repeated checks"]
+    AI --> Train["Implemented: separate train/development data and one reserved evaluation"]
+    Train --> Rejected["Quality checks failed; user authorised provisional deployment with rollback"]
+    Rejected --> Labels
+    AI -.-> Quality
+    Worker["Implemented: daily/weekly schedule, retry and source isolation"] --> Patents
+    DB --> Backup["Implemented tooling and prior local restore drill"]
+    Backup -.-> Deploy["Pending: scheduled backup evidence, clean cloud deployment and final deliverables"]
+    classDef implemented fill:#edf8f5,stroke:#167D8D,color:#17324D
+    classDef partial fill:#fff6e6,stroke:#A76512,color:#17324D
+    classDef missing fill:#f3f6fa,stroke:#8797a8,stroke-dasharray:5 5,color:#17324D
+    classDef external fill:#eef2fc,stroke:#285CC4,stroke-dasharray:3 3,color:#17324D
+    class Patents,Raw,Identity,DB,Search,Workspace,Alerts,Worker,Backup implemented
+    class Labels,Orgs,Graph,Gaps partial
+    class Networks,Deploy missing
+    class Trends implemented
+    class Research implemented
+    class AI,Train implemented
+    class Rejected partial
+    class Links partial
+    class Review,Quality external

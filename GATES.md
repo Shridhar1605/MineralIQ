@@ -1,6 +1,7 @@
 # GATES.md — gate log (evidence for "results vs KPIs")
 | Date | Stage | Result | Metrics / notes |
 |---|---|---|---|
+| 2026-10-23 | live analytics | Provisional activation; quality exception | User authorised `linear-8476a27f19d75bbb` despite failed statistical checks; immutable evaluation remains ineligible. Revision 384 atomically reclassified 16,106 records and rebuilt 5,793 relationships. 134 backend tests, 14 isolated browser journeys and four live AI/analytics journeys passed. Trends and 30-cell share comparison use completed research months (Aug–Sep at verification); all counts reconciled with PostgreSQL. Independent human gates remain unmet. |
 | 2026-09-17 | s0 | PASS (docs) | Idea docs fixed: SPOC e-mail → vit.ac.in; §3 faculty+students wording; InPASS → manual-only; single-team rule noted |
 | 2026-09-17 | s1 | PASS (local) | `make regress`: 11 passed. taxonomy v1 valid (5 minerals/6 stages/22 families); fixtures 8+4 seed load w/ provenance; schema contract v1; compose 1-cmd; /health shape; CI workflow added. Remaining pre-2-Oct: BigQuery dry run, 5 R&D fetches, volume + memory checks, expand golden to ~200 |
 | 2026-09-17 | s2 | PASS (local) | `make regress`: 15 passed, s1 still green. 7 adapters parse saved samples (no live calls); completeness 100% (gate >=95%); 14 parsed / 14 deduped / 0 duplicates; re-run adds zero; output respects UNIQUE(source_id, source_url). Live 2,000-record harvest deferred to Week 1 per plan |

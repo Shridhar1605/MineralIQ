@@ -36,3 +36,69 @@ jobs:
           curl -sf http://127.0.0.1:8000/health
           curl -sf "http://127.0.0.1:8000/search?q=spodumene" > /dev/null
           docker logs api
+
+  live-feed:
+    name: OPS protocol and PostgreSQL feed acceptance
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: mineraliq
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: mineraliq_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mineraliq -d mineraliq_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      MINERALIQ_TEST_DATABASE_URL: postgresql://mineraliq:test-only@localhost:5432/mineraliq_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install -r requirements.txt httpx
+      - run: pytest -q tests/test_live_feed.py tests/test_research.py tests/test_workspace.py tests/test_ai_review.py tests/test_periods.py
+
+  workspace:
+    name: research workspace browser journeys
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: mineraliq
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: workspace_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mineraliq -d workspace_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://mineraliq:test-only@localhost:5432/workspace_test
+      PYTHONPATH: backend/app
+      WORKSPACE_ALERT_TEST: "1"
+      WORKSPACE_REVIEW_TEST: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json}
+      - run: pip install -r requirements.txt
+      - run: npm ci && npm run build && npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: python scripts/seed_workspace_demo.py
+      - name: Start isolated API and run browser journeys
+        run: |
+          uvicorn main:app --host 127.0.0.1 --port 8000 > /tmp/workspace-api.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8000/health && break || sleep 1
+          done
+          cd frontend
+          npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: workspace-browser-results
+          path: data/verification/
