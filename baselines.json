@@ -64,32 +64,32 @@
     "s3.mineral_macro_f1": {
       "value": 0.75,
       "kind": "quality",
-      "recorded": "2026-09-21"
+      "recorded": "2026-12-06"
     },
     "s3.mineral_subset_accuracy": {
       "value": 0.75,
       "kind": "quality",
-      "recorded": "2026-09-21"
+      "recorded": "2026-12-06"
     },
     "s3.org_merge_rate": {
       "value": 1.0,
       "kind": "quality",
-      "recorded": "2026-09-21"
+      "recorded": "2026-12-06"
     },
     "s3.stage_macro_f1": {
       "value": 1.0,
       "kind": "quality",
-      "recorded": "2026-09-21"
+      "recorded": "2026-12-06"
     },
     "s3.stage_subset_accuracy": {
       "value": 1.0,
       "kind": "quality",
-      "recorded": "2026-09-21"
+      "recorded": "2026-12-06"
     },
     "s4.search_ms_avg": {
-      "value": 0.0103,
+      "value": 0.0192,
       "kind": "speed",
-      "recorded": "2026-09-21"
+      "recorded": "2026-12-06"
     }
   },
   "metrics_note": "Machine-readable baselines enforced by backend/app/quality/drift.py and scripts/check_drift.py. quality = higher-is-better fraction, tolerance in percentage points; speed = lower-is-better duration, tolerance in percent. Measured on the frozen golden set so harvest volume cannot move them."

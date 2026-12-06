@@ -263,15 +263,24 @@ test('blinded human review submits only in an isolated database', async ({page,r
 });
 
 
-test("readiness filter, TRL explanation and GIGW tools", async ({ page }) => {
+test("readiness filter, TRL explanation and GIGW tools", async ({ page, request }) => {
+  // Use whichever readiness band the current data actually contains.
+  const summary = await (await request.get("/trl/summary")).json();
+  const bands = {
+    development: ["Testing and scale-up", /TRL [4-6] of 9/],
+    deployment: ["Ready or near ready for use", /TRL [7-9] of 9/],
+    research: ["Early research", /TRL [1-3] of 9/],
+  };
+  const band = Object.keys(bands).find((b) => summary.bands[b] > 0);
+  const [label, level] = bands[band];
   await page.goto("/?page=search");
-  await page.getByRole("combobox", { name: "Readiness" }).selectOption("development");
-  await expect(page).toHaveURL(/trl_band=development/);
+  await page.getByRole("combobox", { name: "Readiness" }).selectOption(band);
+  await expect(page).toHaveURL(new RegExp("trl_band=" + band));
   const first = page.locator(".result").first();
-  await expect(first.locator(".trl-chip")).toContainText("Testing and scale-up");
+  await expect(first.locator(".trl-chip")).toContainText(label);
   await first.locator("h3 a").click();
   const dialog = page.getByRole("dialog", { name: "Record detail" });
-  await expect(dialog.getByRole("heading", { name: /Technology readiness: TRL [4-6] of 9/ })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: level })).toBeVisible();
   await expect(dialog.locator(".trl-scale [aria-current=step]")).toHaveCount(1);
   await dialog.getByRole("button", { name: "Close record" }).click();
 

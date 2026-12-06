@@ -118,10 +118,17 @@ def measure_current():
     merge_rate = hits / total if total else 0.0
 
     index = SearchIndex(records)
-    start = time.perf_counter()
-    for _ in range(50):
-        index.search("lithium extraction recycling")
-    search_ms = (time.perf_counter() - start) / 50 * 1000
+    # Warm up first: the first search imports the date filters, and that
+    # one-off cost would otherwise dominate a microsecond measurement. Best of
+    # five rounds keeps scheduler noise out of a 20% tolerance.
+    index.search("lithium extraction recycling")
+    rounds = []
+    for _ in range(5):
+        start = time.perf_counter()
+        for _ in range(200):
+            index.search("lithium extraction recycling")
+        rounds.append((time.perf_counter() - start) / 200 * 1000)
+    search_ms = min(rounds)
 
     return {
         "s3.mineral_subset_accuracy": report["mineral"]["subset_accuracy"],
