@@ -6,6 +6,7 @@ human steps tracked in docs/deliverables_checklist.md.
 import json
 import pathlib
 import subprocess
+import shutil
 import sys
 import pytest
 
@@ -23,17 +24,35 @@ def _run(cmd, cwd=ROOT):
     return p.returncode, p.stdout, p.stderr
 
 
-def test_backup_round_trip_with_tamper_detection(tmp_path):
+@pytest.fixture
+def isolated_repo(tmp_path):
+    """Exercise the real scripts without copying the user's growing live corpus.
+
+    Live PostgreSQL restore is checked separately; these tests verify file
+    backup integrity and the offline nightly pipeline against controlled data.
+    """
+    root = tmp_path / 'repo'
+    root.mkdir()
+    for directory in ('scripts','backend','fixtures','taxonomy','db'):
+        shutil.copytree(ROOT / directory,root / directory,ignore=shutil.ignore_patterns('__pycache__'))
+    for name in ('baselines.json','GATES.md','DATA_SOURCES.md'):
+        shutil.copy2(ROOT/name,root/name)
+    (root/'data').mkdir()
+    (root/'data'/'raw_ipo.jsonl').write_text('{"source_id":"ipo_journal","source_url":"https://example.test/journal#1","fetched_at":"2026-10-20","kind":"patent","appl_no":"202511000001","title":"Lithium extraction"}\n')
+    return root
+
+
+def test_backup_round_trip_with_tamper_detection(tmp_path, isolated_repo):
     archive = tmp_path / "backup.tgz"
     rc, out, _ = _run([sys.executable, "scripts/backup.py", "--backup",
-                       "--out", str(archive)])
+                       "--out", str(archive)], cwd=isolated_repo)
     assert rc == 0, out
     rc, out, _ = _run([sys.executable, "scripts/backup.py", "--verify",
-                       "--in", str(archive)])
+                       "--in", str(archive)], cwd=isolated_repo)
     assert rc == 0 and "verify ok" in out
     dest = tmp_path / "restore"
     rc, _, _ = _run([sys.executable, "scripts/backup.py", "--restore",
-                     "--in", str(archive), "--dest", str(dest)])
+                     "--in", str(archive), "--dest", str(dest)], cwd=isolated_repo)
     assert rc == 0
     assert (dest / "baselines.json").read_text() == (ROOT / "baselines.json").read_text()
     # tamper with one restored byte: re-verify the ARCHIVE still passes (untouched),
@@ -45,9 +64,9 @@ def test_backup_round_trip_with_tamper_detection(tmp_path):
     assert hashlib.sha256(f.read_bytes()).hexdigest() != man["files"]["fixtures/golden_patents.json"]
 
 
-def test_nightly_produces_artifacts_unattended(tmp_path):
+def test_nightly_produces_artifacts_unattended(tmp_path, isolated_repo):
     rc, out, err = _run([sys.executable, "scripts/nightly.py", "--data-dir",
-                         str(tmp_path)])
+                         str(tmp_path)], cwd=isolated_repo)
     assert rc == 0, err[-2000:]
     for name in ("nightly.log", "metrics_s3.json", "graph.json", "backup.tgz"):
         assert (tmp_path / name).exists(), name

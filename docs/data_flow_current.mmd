@@ -1,0 +1,48 @@
+flowchart TD
+    IPO["Implemented: IPO Journal discovery"] --> PDF["PDF cache → atomic pdftotext → INID parsing"]
+    PDF --> Archive[("Parsed archive and candidate JSONL")]
+    Archive --> Import["Resumable IPO import"]
+    Schedule["Implemented: 02:00 IST worker + manual CLI"] --> IPO
+    Schedule --> Auth["OPS client-credentials token"]
+    Auth --> Search["Indian publications, five minerals, Jan 2025 onward"]
+    Search --> Part["Bounded pages; split >2,000 results; quota/retry deferral"]
+    Part --> Biblio["Bibliography batches; available abstracts; raw XML"]
+    Import --> Merge["Application identity, aliases and publication identifiers"]
+    Biblio --> Merge
+    Merge --> Enrich["IPO fields preferred; OPS fills gaps; provenance retained"]
+    Enrich --> Classify["Provisional AI mineral/stage labels; org aliases; expert validation pending"]
+    Classify --> Commit["Atomic partition: observations + records + revision + checkpoint + alerts"]
+    Commit --> PG[("PostgreSQL source of truth")]
+    PG --> Snapshot["Revision-scoped search and workspace indexes"]
+    Snapshot --> UI["Search, profiles, matrix, coverage and freshness"]
+    PG --> Alert["Durable new-record alert inbox"]
+    Alert --> UI
+    Schedule --> Missing["Implemented: OpenAlex, NML and Ministry acquisition"]
+    Sample["Saved research adapters: development/tests only"] --> Test["Offline regression tests only"]
+    Missing --> Merge
+    Missing --> Compare
+    PG --> Links["Persistent explicit references and unreviewed topical candidates"]
+    Links --> UI
+    PG --> Review["Frozen real-data sample → independent review → measured gates"]
+    PG --> AI["Frozen inputs → 2,232 AI assessments → 394 repeated checks"]
+    AI --> Train["Separate training/development → one reserved AI-reference evaluation"]
+    Train --> Retain["User-authorised provisional activation; retain failed report and rollback"]
+    Retain --> Classify
+    AI --> UI
+    Retain --> UI
+    Review --> UI
+    UI --> Compare["Completed-query months → research/patent shares → investigation shortlist → supporting records"]
+    Snapshot --> Trends["Monthly publication-date trends; partial/unknown retrieval visible"]
+    Trends --> UI
+    UI --> Compare
+    PG --> Backup["Backup tooling; prior local restore verified"]
+    Backup -.-> Ops["Pending: unattended backup schedule and external deployment evidence"]
+    classDef implemented fill:#edf8f5,stroke:#167D8D,color:#17324D
+    classDef partial fill:#fff6e6,stroke:#A76512,color:#17324D
+    classDef missing fill:#f3f6fa,stroke:#8797a8,stroke-dasharray:5 5,color:#17324D
+    class IPO,PDF,Archive,Import,Schedule,Auth,Search,Part,Biblio,Merge,Enrich,Commit,PG,Snapshot,UI,Alert implemented
+    class Classify,Backup,Compare partial
+    class Sample,Ops missing
+    class Missing implemented
+    class AI,Train,Trends implemented
+    class Retain partial

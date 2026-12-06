@@ -23,11 +23,12 @@ def test_api_contract_shapes():
     s = api.do_search("lithium")
     assert set(s) == {"query", "elapsed_ms", "count", "results"}
     assert set(s["results"][0]) == {"id", "title", "kind", "minerals",
-                                    "stages", "applicants", "score"}
+                                    "stages", "applicants", "score", "filing_date",
+                                    "publication_date", "sources", "source_id", "trl"}
     rec = api.do_get_record("PAT-LI-001")
     assert set(rec) == {"id", "title", "abstract", "kind", "minerals", "stages",
                         "families", "applicants", "orgs", "filing_date",
-                        "legal_status", "source_id", "source_url"}
+                        "legal_status", "source_id", "source_url", "trl"}
     summ = api.do_summary()
     assert set(summ) == {"totals", "by_mineral", "by_stage", "top_orgs"}
     assert set(summ["totals"]) == {"records", "patents", "rd", "publications"}
@@ -76,6 +77,10 @@ def test_harvested_records_are_searchable():
     for r in extra:
         hits = index.search(r["title"], limit=50)["results"]
         found.update(h["id"] for h in hits)
+        # The contract below requires a harvested hit, not a quadratic scan of
+        # every real journal record after that condition is already satisfied.
+        if r['doc_id'] in found:
+            break
     assert found & {r["doc_id"] for r in extra}, "harvested records are not searchable"
 
 
@@ -105,7 +110,11 @@ def test_journey_search_to_record_detail():
     res = api.do_search("spodumene")
     doc_id = res["results"][0]["id"]
     detail = api.do_get_record(doc_id)
-    assert detail["id"] == doc_id == "PAT-LI-001"
+    # Live harvests may legitimately outrank the seed patent. Frozen ranking
+    # is tested separately against load_golden_records().
+    assert detail['id'] == doc_id
+    assert detail['title'] == res['results'][0]['title']
+    assert detail['kind'] == 'patent'
     assert detail["source_url"].startswith("http")
 
 

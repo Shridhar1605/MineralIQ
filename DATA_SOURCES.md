@@ -35,8 +35,9 @@ Setup:
 ## PRIMARY patent source: Official Journal of the Patent Office (India)
 
 Decided 2026-09-23 after the Google Patents BigQuery spike failed for India
-(see docs/spikes/patent_source.md) and the EPO OPS / Lens.org routes required
-payment or slow manual approval.
+(see docs/spikes/patent_source.md) and alternative API access was not yet configured. EPO OPS now supplements
+this source; it has a free 4 GB/week tier and requires an approved developer
+account and application credentials. See [live feed setup](docs/live_feed.md).
 
 - Publisher: Office of the Controller General of Patents, Designs and Trade
   Marks, Government of India. Weekly, public.
@@ -47,8 +48,9 @@ payment or slow manual approval.
 - Mechanism: each part is a POST to /IPOJournal/Journal/ViewJournal with a
   hidden FileName the listing page renders. **We only submit FileName values
   read from the page**; a constructed or edited value is refused in code
-  before any request (guidelines Section 15). One download at a time, 10 s
-  pause, identified User-Agent, every PDF cached so none is fetched twice.
+  before any request (guidelines Section 15). Up to four workers by default (hard cap eight), with a shared one-second
+  minimum request-start gap, adaptive backoff, an identified User-Agent and
+  cached PDFs.
 - Content used: Parts I and II (published applications, WIPO INID fields:
   application number, dates, title, IPC, applicants, inventors, abstract).
   Part III (weekly FER lists) and Part IV (designs) are skipped by default.
@@ -62,3 +64,72 @@ payment or slow manual approval.
   requires `pdftotext` (poppler).
 
 Google Patents BigQuery is retained only as a documented negative result.
+
+## Supplemental patent source: EPO Open Patent Services
+
+Authenticated REST retrieval of Indian publications from January 2025 for the
+five pilot minerals. Search pages discover publication numbers; batch biblio
+retrieval supplies titles, applicants, application references, IPC and available
+abstracts. Application identities deduplicate the two sources without merging
+families. Original observations and field provenance remain in PostgreSQL.
+
+The client enforces adaptive throttling and a persisted 3.5 GB/week application
+budget within the free tier. Indian title/abstract coverage is measured by the
+initial authenticated quality probe; it is not assumed. Families, legal events
+and full text are outside this integration.
+
+[Official API](https://developers.epo.org/apis/ops-v32) ·
+[Fair-use policy](https://www.epo.org/en/service-support/ordering/fair-use)
+
+Authenticated validation on 2026-10-20: OPS reported 91 Indian publications
+from 2025 onward. Pilot queries returned one REE match (title present, abstract
+absent) already held through IPO. It was merged successfully with source
+provenance retained. This measured coverage supports keeping IPO as the main
+source; OPS is supplemental.
+
+## Live research sources — activated 21 October 2026
+
+OpenAlex public works metadata now supplies Indian-affiliated publications from
+January 2025 for the five pilot mineral vocabularies. DOI, actual publication
+date, affiliation country evidence and original JSON are retained. Metadata is
+CC0; missing abstracts remain missing. Basic numbered pages are used, with date
+partitioning beyond 10,000 results. No account or paid API access was purchased.
+[Authentication/paging](https://help.openalex.org/api/authentication/) and
+[filter semantics](https://help.openalex.org/api/filtering/) were checked live.
+
+Live institutional project records now come from the official
+[NML project portfolio](https://www.nmlindia.org/projects/projects-non-ferrous-processing-group)
+and [Ministry of Mines ongoing registry](https://research.mines.gov.in/OngoingProjectsDetails.aspx).
+Robots policies and observed public pagination are respected. Public project text
+is retained with attribution and raw evidence; the Ministry is not assumed to be
+the performer. Undated portfolio entries are explicitly excluded from the
+publication-date comparison. Other sample institutional adapters remain offline;
+this implementation does not claim universal Indian R&D coverage.
+
+See [research pipeline and review workflow](docs/research_pipeline.md).
+
+## Indian institutional repositories over OAI-PMH (added 2026-12-06)
+
+OAI-PMH is the standard metadata-harvesting protocol for open-access
+repositories, so one adapter (`backend/app/ingest/oai.py`) serves any Indian
+repository that exposes it. Only Dublin Core metadata is fetched (title,
+abstract, authors, date, identifiers); full text is never downloaded. Requests
+go through the same `ResearchHTTP` client as the other research sources
+(robots.txt check, ≥1.1 s between requests, daily request budget, 10 MB cap).
+Items are kept when the text mentions a pilot mineral and `dc:date` is on or
+after January 2025. OAI `from` datestamps are last-modified dates, so they
+only bound the request; the publication date comes from `dc:date`.
+
+| Source id | Repository | Endpoint | Scope | Checked |
+|---|---|---|---|---|
+| `nml_eprints` | Eprints@NML, CSIR-National Metallurgical Laboratory | https://eprints.nmlindia.org/cgi/oai2 | Whole repository (≈2,400 items; NML papers, reports, theses) | 2026-12-06, `Identify` and `ListRecords` OK |
+| `niscpr_nopr` | NIScPR Online Periodical Repository (CSIR) | https://nopr.niscpr.res.in/oai/request | Sets: Indian J. Chemical Technology (`com_123456789_55`), Indian J. Engineering & Materials Sciences (`_36`), J. Scientific & Industrial Research (`_46`) | 2026-12-06, 2025–26 lithium, nickel, cerium and graphite papers returned |
+
+Run one source by hand: `python3 scripts/live_feed.py --source nml_eprints`.
+
+Probed on 2026-12-06 and **not** added (no working OAI-PMH endpoint from
+this network): Shodhganga/INFLIBNET (`/oai/request` returns 404), IISc etd
+(under maintenance), IISc ePrints (blocked by a web application firewall),
+CSIR-CECRI KRC (404), CSIR Central (404), IIT Bombay DSpace (TLS failure).
+Retry these before the next release; each needs only a new entry in
+`REPOSITORIES`.

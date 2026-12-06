@@ -61,7 +61,8 @@ def test_whitespace_ranking_and_shapes():
 
 
 def test_collaboration_suggestions_share_cells_without_cofiling():
-    c = api.do_collaborations()
+    org = next((r["orgs"][0] for r in api.RECORDS if r.get("orgs") and r.get("mineral_ids") and r.get("stage_ids")), None)
+    c = api.do_collaborations(org)
     assert set(c) == {"suggestions"}
     recs = api.RECORDS
     cofiled = set()

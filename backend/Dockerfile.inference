@@ -1,0 +1,10 @@
+FROM python:3.11-slim
+WORKDIR /srv
+# Override TORCH_INDEX_URL when building for a CUDA-capable server.
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir 'torch>=2.6,<3' --index-url "$TORCH_INDEX_URL" \
+    && pip install --no-cache-dir 'fastapi==0.115.*' 'uvicorn==0.30.*' 'transformers>=4.51,<5' 'accelerate>=1,<2' 'sentencepiece>=0.2,<1'
+COPY backend/app /srv/backend/app
+ENV PYTHONPATH=/srv/backend/app HF_HOME=/srv/models PYTHONUNBUFFERED=1
+EXPOSE 8010
+CMD ["uvicorn", "inference.service:app", "--host", "0.0.0.0", "--port", "8010"]

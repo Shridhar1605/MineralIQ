@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "engine": "ncm",
+  "upstream_commit": "c70274273f489abc73832b2b98584a8483b6b203",
+  "checkpoint_revision": "d342ce8aaea58830eef3b8ad473664673e41f692",
+  "checkpoint_sha256": {
+    "tokenizer.pt": "1f806ddaf8e023d1933e95efeabcaaf99f795576c0a05045f1a0f9389ab34fa7",
+    "generator.pt": "f152f390253de886e46303654f01b9e7a2586e609ba3d6b5e86d5969903b1fd4"
+  },
+  "input_tokens": 512,
+  "output_tokens": 48,
+  "available": false,
+  "reason": "NCM decoder export failed numerical parity (maximum absolute error 0.001857 versus tolerance 0.0001).",
+  "artifacts": []
+}

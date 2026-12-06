@@ -1,0 +1,11 @@
+# Optional external credential file. No credential is copied into the image.
+# docker compose -f docker-compose.yml -f compose.ops-file.yml up -d
+services:
+  worker:
+    volumes:
+      - type: bind
+        source: ${EPO_OPS_CREDENTIALS:?Set an absolute path to the external epo_ops.json file}
+        target: /run/ops-credentials.json
+        read_only: true
+        bind:
+          create_host_path: false

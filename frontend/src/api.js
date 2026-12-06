@@ -1,14 +1,37 @@
-// Same-origin by default: in dev the Vite proxy forwards the API routes to
-// :8000; in production the backend serves this bundle from frontend/dist.
-// Set VITE_API_BASE at build time to point at a separately hosted API.
-const B = import.meta.env?.VITE_API_BASE || '';
-
-export const j = (p) => fetch(B + p).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
-export const search = (q, f = {}) => j(`/search?${new URLSearchParams({ q, ...f })}`);
-export const record = (id) => j(`/records/${encodeURIComponent(id)}`);
-export const summary = () => j('/dashboard/summary');
-export const heatmap = () => j('/heatmap');
-export const org = (n) => j(`/orgs/${encodeURIComponent(n)}`);
-export const matrix = () => j('/gaps/matrix');
-export const whitespace = (top = 10) => j(`/gaps/whitespace?top=${top}`);
-export const collabs = () => j('/gaps/collaborations');
+const BASE = import.meta.env?.VITE_API_BASE || "";
+export class APIError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+export async function request(path, options = {}) {
+  const response = await fetch(BASE + path, options);
+  if (!response.ok) {
+    let detail;
+    try {
+      detail = (await response.json()).detail;
+    } catch {
+      /* fall back to status */
+    }
+    throw new APIError(
+      response.status,
+      typeof detail === "string"
+        ? detail
+        : `Request failed (${response.status}). Please retry.`,
+    );
+  }
+  return response.json();
+}
+export const query = (path, params) =>
+  path +
+  "?" +
+  new URLSearchParams(
+    Object.entries(params).filter(([, v]) => v !== "" && v != null),
+  );
+export const subscribe = (criteria) =>
+  request("/alerts/subscribe", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(criteria),
+  });
