@@ -229,16 +229,26 @@ def search_web_public(query, limit=4, live=True):
     return _rank_curated(CURATED_WEB_REFS, clean_q, limit)
 
 
+OPENALEX_DOMAIN_RX = re.compile(
+    r"\b(?:lithium|rare\s+earth|neodymium|graphite|cobalt|nickel|critical\s+minerals?|battery|"
+    r"cathode|anode|electroly[sz]ers?|hydrogen|hydrometallurg\w*|pyrometallurg\w*|beneficiation|"
+    r"spodumene|monazite|black\s+mass|magnets?|ores?|brines?|mining|leaching|metallurg\w*)\b",
+    re.I,
+)
+
+
 def fetch_live_openalex(query, mineral_terms=None, limit=5, live=True):
     """Fetch fresh Indian-affiliated OpenAlex research records on demand."""
     if not live:
         return []
-    q = (query or "").strip() or (mineral_terms or "lithium")
+    q = (query or "").strip() or (mineral_terms or "critical minerals lithium")
+    if not OPENALEX_DOMAIN_RX.search(q):
+        q = (f"{q} critical minerals India" if len(q) >= 4 else (mineral_terms or "critical minerals India")).strip()
     url = "https://api.openalex.org/works?" + urllib.parse.urlencode({
         "search": q[:200],
         "filter": "institutions.country_code:in,from_publication_date:2024-01-01",
         "sort": "publication_date:desc",
-        "per_page": min(max(limit, 1), 10),
+        "per_page": min(max(limit * 2, 4), 10),
         "select": "id,doi,title,type,publication_date,authorships,abstract_inverted_index",
     })
     raw = _fetch_text(url, timeout=6.0)
@@ -257,6 +267,8 @@ def fetch_live_openalex(query, mineral_terms=None, limit=5, live=True):
         inv = w.get("abstract_inverted_index") or {}
         pos_map = {p: word for word, positions in inv.items() for p in positions if isinstance(p, int) and 0 <= p < 20000}
         abstract = " ".join(pos_map[p] for p in sorted(pos_map))[:1200]
+        if not OPENALEX_DOMAIN_RX.search(f"{title} {abstract}"):
+            continue
         affs = sorted({
             i.get("display_name")
             for a in (w.get("authorships") or [])

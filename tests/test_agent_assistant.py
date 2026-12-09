@@ -210,3 +210,51 @@ def test_ranking_highest_patent_mineral_and_org():
     assert res_org["route"]["operation"] == "ranking"
     assert res_org["grounded"] is True
     assert res_org["chart"] is not None
+
+
+def test_casual_followup_about_and_many_patents_ranking():
+    t1 = run_agent(
+        "what are the trends",
+        records=api.RECORDS,
+        index=api.INDEX,
+        workspace=api.WORKSPACE,
+        periods=api.PERIODS,
+        live_external=False,
+    )
+    assert t1["route"]["operation"] == "trends"
+    assert t1["evidence"]
+
+    t2 = run_agent(
+        "on what are those patents about",
+        history=[
+            {
+                "role": "user",
+                "text": "what are the trends",
+                "operation": "trends",
+                "route": t1["route"],
+                "evidence_ids": [e["id"] for e in t1["evidence"]],
+            }
+        ],
+        records=api.RECORDS,
+        index=api.INDEX,
+        workspace=api.WORKSPACE,
+        periods=api.PERIODS,
+        live_external=False,
+    )
+    assert t2["route"]["operation"] == "explain"
+    assert t2["grounded"] is True
+    assert any(e["id"] in t2["answer"] for e in t1["evidence"][:3])
+
+    t3 = run_agent(
+        "so in which mineral there are many patents",
+        records=api.RECORDS,
+        index=api.INDEX,
+        workspace=api.WORKSPACE,
+        periods=api.PERIODS,
+        live_external=False,
+    )
+    assert t3["route"]["operation"] == "ranking"
+    assert t3["grounded"] is True
+    assert t3["chart"] is not None
+    assert "lithium" in t3["answer"].lower()
+    assert "4" in t3["answer"]

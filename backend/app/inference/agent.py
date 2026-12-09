@@ -438,13 +438,21 @@ def route_question(question, context=None, history=None):
     is_explain_req = bool(
         re.search(
             r"^(?:explain|elaborate|clarify|why|meaning|details?|summarize|summarise)\b|"
-            r"\b(?:explain\s+(?:that|this|it|them|more|simply|in\s+simple)|what\s+does\s+(?:that|this)\s+mean|break\s+(?:it|that)\s+down|in\s+simple\s+words|tell\s+me\s+more)\b",
+            r"\b(?:explain\s+(?:that|this|it|them|more|simply|in\s+simple)|what\s+does\s+(?:that|this)\s+mean|"
+            r"break\s+(?:it|that)\s+down|in\s+simple\s+words|tell\s+me\s+more|"
+            r"what\s+(?:are|is)\s+(?:those|these|them|they|it|that)(?:\s+\w+){0,2}\s+about|"
+            r"tell\s+me\s+about\s+(?:those|these|them|that))\b",
             norm,
         )
     )
     is_ranking_req = bool(
         re.search(
             r"\b(?:highest|most|top|leading|largest|biggest|maximum|lowest|least|fewest|smallest|minimum|rank(?:ing|ed)?|leaderboard)\b",
+            norm,
+        )
+        or re.search(
+            r"\b(?:which\s+(?:minerals?|org|organi[sz]ations?)\b.*\b(?:many|more|lots|plenty|majority)|"
+            r"(?:many|more|lots\s+of|majority\s+of)\s+(?:patents?|research|papers?|records?))\b",
             norm,
         )
     )
@@ -518,6 +526,7 @@ def route_question(question, context=None, history=None):
         "please", "tell", "me", "patents", "patent", "records", "record", "research", "and", "with",
         "related", "recent", "on", "is", "do", "you", "know", "more", "give", "make", "draw", "plot",
         "chart", "graph", "video", "videos", "youtube", "explain", "fetch", "live", "want", "see", "can", "hey",
+        "those", "these", "that", "this", "there", "many", "so",
     }
     clean_tokens = [t for t in norm.split() if t not in stop and not re.fullmatch(r"20\d{2}", t)]
     clean_query = " ".join(clean_tokens)[:250] or " ".join(minerals + stages) or "critical minerals"
