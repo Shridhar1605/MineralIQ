@@ -6,6 +6,11 @@ from zoneinfo import ZoneInfo
 
 MINERALS = {'LI': r'\blithium\b', 'REE': r'\brare earths?\b', 'GRA': r'\bgraphite\b', 'CO': r'\bcobalt\b', 'NI': r'\bnickel\b'}
 STAGES = {'exploration': r'\bexploration\b', 'mining': r'\bmining\b', 'beneficiation': r'\bbeneficiation\b', 'extraction_refining': r'\b(?:extraction|refining)\b', 'materials': r'\bmaterials?\b', 'recycling': r'\brecycl\w*\b'}
+# Process and product words that imply a stage. Used only when the question
+# names no stage itself, so "recycling by leaching" stays a recycling question.
+STAGE_HINTS = {'recycling': r'\bblack[ -]mass\b',
+               'extraction_refining': r'\b(?:leach\w*|bioleach\w*|hydrometallurg\w*|pyrometallurg\w*|solvent extraction)\b',
+               'materials': r'\b(?:cathodes?|anodes?|magnets?|ndfeb|lfp|nmc|nca)\b'}
 
 
 def plan(question, context):
@@ -18,9 +23,12 @@ def plan(question, context):
               'coverage' if re.search(r'\bcoverage\b', text, re.I) else
               'record' if context.get('record_id') and re.search(r'\b(this|record|it|abstract)\b', text, re.I) else
               'organisation' if context.get('organisation') and re.search(r'\b(this organisation|this organization|their)\b', text, re.I) else 'search')
-    for key, mapping in [('mineral', MINERALS), ('stage', STAGES)]:
-        match = next((value for value, pattern in mapping.items() if re.search(pattern, text, re.I)), None)
-        if match: context[key] = match
+    for key, mappings in [('mineral', [MINERALS]), ('stage', [STAGES, STAGE_HINTS])]:
+        for mapping in mappings:
+            match = next((value for value, pattern in mapping.items() if re.search(pattern, text, re.I)), None)
+            if match:
+                context[key] = match
+                break
     years = re.findall(r'\b(20\d{2})\b', text)
     if years:
         today = dt.datetime.now(ZoneInfo('Asia/Kolkata')).date().isoformat()
