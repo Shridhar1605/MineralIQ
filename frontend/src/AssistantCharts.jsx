@@ -30,13 +30,13 @@ export default function AssistantCharts({ chart }) {
         <svg viewBox={`0 0 360 ${height}`} className="assistant-chart-svg" role="img" aria-label={title}>
           {labels.map((label, idx) => {
             const raw = Number(values[idx]) || 0;
-            const barW = Math.max(4, Math.round((Math.abs(raw) / maxVal) * 165));
+            const barW = Math.max(4, Math.round((Math.abs(raw) / maxVal) * 150));
             const y = padTop + idx * rowH;
             const short = label.length > 22 ? `${label.slice(0, 21)}…` : label;
             return (
               <g key={idx} transform={`translate(0, ${y})`}>
                 <text x="0" y="14" className="chart-label">{short}</text>
-                <rect x="148" y="4" width={barW} height="14" rx="3" fill={fill} opacity="0.9" />
+                <rect x="148" y="4" width={barW} height="13" rx="2" fill={fill} opacity="0.88" />
                 <text x={154 + barW} y="15" className="chart-val">{raw}</text>
               </g>
             );

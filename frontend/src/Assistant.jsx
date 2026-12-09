@@ -8,7 +8,6 @@ const EXAMPLES = [
   'Find lithium recycling patents',
   'Show graphite publication trends',
   'Which areas are shortlisted as gaps?',
-  'Chart strategic mineral gaps & YouTube explainers',
 ];
 
 export default function Assistant({ params, navigate }) {
@@ -21,7 +20,6 @@ export default function Assistant({ params, navigate }) {
   const [last, setLast] = useState('');
   const [listening, setListening] = useState(false);
   const [speakingId, setSpeakingId] = useState(null);
-  const [voiceLang, setVoiceLang] = useState('en-IN');
 
   const abort = useRef(null);
   const focus = useRef(null);
@@ -32,6 +30,10 @@ export default function Assistant({ params, navigate }) {
     typeof window !== 'undefined' &&
     Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
   const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const voiceLang =
+    typeof document !== 'undefined' && document.documentElement.lang === 'hi'
+      ? 'hi-IN'
+      : 'en-IN';
 
   useEffect(() => () => {
     abort.current?.abort();
@@ -160,13 +162,7 @@ export default function Assistant({ params, navigate }) {
           setMessages(old =>
             old.map(m =>
               m.id === id
-                ? {
-                    ...m,
-                    route: value.route,
-                    tools: value.tools,
-                    chart: value.chart,
-                    resources: value.resources,
-                  }
+                ? { ...m, route: value.route, chart: value.chart }
                 : m
             )
           );
@@ -232,16 +228,13 @@ export default function Assistant({ params, navigate }) {
           </header>
           <div className="assistant-meta">
             <strong>Evidence-backed answers</strong>
-            <span>Answers, charts, and resources are grounded in MineralIQ records.</span>
+            <span>Answers are generated on the MineralIQ server. Review the linked sources.</span>
           </div>
           <div className="assistant-body" aria-live="polite">
             {!messages.length && (
               <div className="assistant-intro">
                 <h3>Explore the evidence.</h3>
-                <p>
-                  Ask by voice or text about patents, R&amp;D gaps, TRL readiness, charts,
-                  live OpenAlex papers, or learning videos.
-                </p>
+                <p>Ask about patents, research activity or investigation areas.</p>
                 <div className="assistant-suggestions">
                   {EXAMPLES.map(example => (
                     <button key={example} onClick={() => submit(example)} disabled={busy}>
@@ -264,19 +257,10 @@ export default function Assistant({ params, navigate }) {
                       onClick={() => speakText(message.id || i, message.text)}
                       aria-label={speakingId === (message.id || i) ? 'Stop audio' : 'Listen to answer'}
                     >
-                      {speakingId === (message.id || i) ? '■ Stop' : '🔊 Listen'}
+                      {speakingId === (message.id || i) ? 'Stop audio' : 'Listen'}
                     </button>
                   )}
                 </div>
-                {message.tools?.length > 0 && (
-                  <div className="assistant-tools" aria-label="Tools used">
-                    {message.tools.map(t => (
-                      <span key={t} className="assistant-tool-pill">
-                        {t.replace(/_/g, ' ')}
-                      </span>
-                    ))}
-                  </div>
-                )}
                 <p>{message.text}</p>
                 {message.model && (
                   <p className="assistant-status">Generated answer · Review the evidence</p>
@@ -314,53 +298,6 @@ export default function Assistant({ params, navigate }) {
                     )}
                   </div>
                 )}
-                {(message.resources?.videos?.length > 0 || message.resources?.web?.length > 0) && (
-                  <div className="assistant-resources">
-                    {message.resources.videos?.length > 0 && (
-                      <div className="resource-group">
-                        <strong>Learning videos (YouTube)</strong>
-                        {message.resources.videos.map((v, idx) => (
-                          <a
-                            key={idx}
-                            href={v.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="resource-link"
-                          >
-                            <span>
-                              ▶ {v.title}
-                              <small>
-                                {v.channel}
-                                {v.duration ? ` · ${v.duration}` : ''}
-                              </small>
-                            </span>
-                            <span>↗</span>
-                          </a>
-                        ))}
-                      </div>
-                    )}
-                    {message.resources.web?.length > 0 && (
-                      <div className="resource-group">
-                        <strong>Public references</strong>
-                        {message.resources.web.map((w, idx) => (
-                          <a
-                            key={idx}
-                            href={w.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="resource-link"
-                          >
-                            <span>
-                              {w.title}
-                              {w.snippet && <small>{w.snippet.slice(0, 120)}…</small>}
-                            </span>
-                            <span>↗</span>
-                          </a>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
             ))}
             {busy && <p role="status">Retrieving evidence and preparing an answer…</p>}
@@ -378,45 +315,28 @@ export default function Assistant({ params, navigate }) {
                 submit();
               }}
             >
-              <div className="assistant-control-row">
-                <div className="assistant-control-col">
-                  <label htmlFor="assistant-operation">Research type</label>
-                  <select
-                    id="assistant-operation"
-                    value={operation}
-                    onChange={e => setOperation(e.target.value)}
-                  >
-                    <option value="auto">Choose automatically</option>
-                    {['search', 'record', 'organisation', 'trends', 'gaps', 'coverage'].map(
-                      item => (
-                        <option key={item} value={item}>
-                          {item[0].toUpperCase() + item.slice(1)}
-                        </option>
-                      )
-                    )}
-                  </select>
-                </div>
-                {speechSupported && (
-                  <div className="assistant-voice-lang">
-                    <label htmlFor="assistant-voice-lang">Voice</label>
-                    <select
-                      id="assistant-voice-lang"
-                      value={voiceLang}
-                      onChange={e => setVoiceLang(e.target.value)}
-                    >
-                      <option value="en-IN">English (IN)</option>
-                      <option value="hi-IN">हिन्दी (IN)</option>
-                    </select>
-                  </div>
+              <label htmlFor="assistant-operation">Research type</label>
+              <select
+                id="assistant-operation"
+                value={operation}
+                onChange={e => setOperation(e.target.value)}
+              >
+                <option value="auto">Choose automatically</option>
+                {['search', 'record', 'organisation', 'trends', 'gaps', 'coverage'].map(
+                  item => (
+                    <option key={item} value={item}>
+                      {item[0].toUpperCase() + item.slice(1)}
+                    </option>
+                  )
                 )}
-              </div>
+              </select>
               <label htmlFor="assistant-question">Your question</label>
               <textarea
                 id="assistant-question"
                 value={question}
                 onChange={e => setQuestion(e.target.value)}
                 maxLength={1000}
-                placeholder="Ask or speak about mineral research, charts, or videos…"
+                placeholder="Ask about mineral research…"
                 rows="2"
               />
               <div className="assistant-actions">
@@ -440,7 +360,7 @@ export default function Assistant({ params, navigate }) {
                       disabled={busy}
                       aria-pressed={listening}
                     >
-                      {listening ? '● Listening…' : '🎙 Speak'}
+                      {listening ? 'Listening…' : 'Speak'}
                     </button>
                   )}
                 </div>
