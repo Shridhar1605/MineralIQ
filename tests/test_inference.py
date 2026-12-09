@@ -16,6 +16,16 @@ def test_plan_and_conservative_answer_validation():
     assert validate_answer('Lithium', evidence, {}) is None
 
 
+def test_plan_reads_stage_from_process_and_product_words():
+    assert plan('Cobalt leaching patents', {})['stage'] == 'extraction_refining'
+    assert plan('Who works on NdFeB magnets?', {})['stage'] == 'materials'
+    assert plan('Black mass processing in India', {})['stage'] == 'recycling'
+    # A stage the question names always wins over a hint word.
+    assert plan('Lithium recycling by leaching', {})['stage'] == 'recycling'
+    assert plan('Cathode materials refining', {})['stage'] == 'extraction_refining'
+    assert 'stage' not in plan('Graphite patents from 2025', {})
+
+
 def test_answer_sends_evidence_before_failure(monkeypatch):
     class Broken:
         def call(self, *args): raise InferenceError('offline')
