@@ -162,6 +162,16 @@ def test_current_metrics_are_within_baseline_tolerance():
     assert result["ok"], result["failures"] + result["missing"]
 
 
+def test_speed_with_fixed_limit_ignores_machine_differences():
+    from quality.drift import check_drift
+    doc = {"tolerance": {"quality_pp": 2.0, "speed_pct": 20.0},
+           "metrics": {"t": {"value": 0.02, "kind": "speed", "limit_ms": 1.0}}}
+    assert check_drift({"t": 0.05}, doc=doc)["ok"]               # 150% slower machine, under the limit
+    slow = check_drift({"t": 1.5}, doc=doc)
+    assert not slow["ok"] and "fixed limit" in slow["failures"][0]["detail"]
+    assert check_drift({"t": 0.01}, doc=doc)["improvements"]
+
+
 def test_drift_rule_catches_regressions_and_allows_improvements():
     from quality.drift import check_drift
 

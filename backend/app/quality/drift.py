@@ -11,8 +11,12 @@ This module implements the rule for real:
 
 * **quality** metrics are higher-is-better fractions in 0..1. A drop of more
   than `tolerance.quality_pp` percentage points fails. Improvements never fail.
-* **speed** metrics are lower-is-better durations. A rise of more than
-  `tolerance.speed_pct` percent fails. Speed-ups never fail.
+* **speed** metrics are lower-is-better durations. When the metric has a
+  `limit_ms`, it fails only above that fixed limit: a percentage of a figure
+  recorded on one machine does not carry to another (CI runners measured 28%
+  slower than the laptop that recorded the baseline at ~0.02 ms). Without a
+  limit, a rise of more than `tolerance.speed_pct` percent fails. Speed-ups
+  never fail.
 
 A metric present now but absent from the baseline is reported as new, not as a
 failure, so adding a measurement does not break the build. A metric in the
@@ -63,6 +67,14 @@ def check_drift(current, doc=None, path=None):
                     "metric": name, "kind": kind, "baseline": was, "current": now,
                     "detail": f"dropped {drop_pp:.2f} pp, tolerance {quality_pp:.2f} pp"})
             elif now > was:
+                improvements.append({"metric": name, "baseline": was, "current": now})
+        elif kind == SPEED and "limit_ms" in base:
+            limit = float(base["limit_ms"])
+            if now > limit:
+                failures.append({
+                    "metric": name, "kind": kind, "baseline": was, "current": now,
+                    "detail": f"above the fixed limit of {limit} ms"})
+            elif now < was:
                 improvements.append({"metric": name, "baseline": was, "current": now})
         elif kind == SPEED:
             if was <= 0:
@@ -118,10 +130,17 @@ def measure_current():
     merge_rate = hits / total if total else 0.0
 
     index = SearchIndex(records)
-    start = time.perf_counter()
-    for _ in range(50):
-        index.search("lithium extraction recycling")
-    search_ms = (time.perf_counter() - start) / 50 * 1000
+    # Warm up first: the first search imports the date filters, and that
+    # one-off cost would otherwise dominate a microsecond measurement. Best of
+    # five rounds keeps scheduler noise out of a 20% tolerance.
+    index.search("lithium extraction recycling")
+    rounds = []
+    for _ in range(5):
+        start = time.perf_counter()
+        for _ in range(200):
+            index.search("lithium extraction recycling")
+        rounds.append((time.perf_counter() - start) / 200 * 1000)
+    search_ms = min(rounds)
 
     return {
         "s3.mineral_subset_accuracy": report["mineral"]["subset_accuracy"],
