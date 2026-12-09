@@ -105,7 +105,9 @@ def do_get_record(doc_id):
 
 
 def do_summary(org_limit=None):
-    by_mineral, by_stage, by_kind, by_org = {}, {}, {}, {}
+    by_mineral = {m["id"]: 0 for m in TAXONOMY["minerals"]}
+    by_stage = {s["id"]: 0 for s in TAXONOMY["value_chain_stages"]}
+    by_kind, by_org = {}, {}
     for r in _records():
         by_kind[r.get("kind")] = by_kind.get(r.get("kind"), 0) + 1
         for m in r.get("mineral_ids", []):
