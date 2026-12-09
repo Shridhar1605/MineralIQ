@@ -28,13 +28,13 @@ function renderInlineSegments(text, evidenceById, onOpenRecord) {
             title={evidenceById[id].title || id}
             onClick={() => onOpenRecord(id)}
           >
-            {id}
+            [{id}]
           </button>
         );
       }
       return (
         <span key={idx} className="assistant-cite-tag">
-          {id}
+          [{id}]
         </span>
       );
     }
