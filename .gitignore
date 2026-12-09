@@ -30,3 +30,10 @@ data/
 
 # OS
 .DS_Store
+
+# Rust & compiled Python extensions
+rust/**/target/
+*.pyd
+*.dll
+*.so
+*.dylib

@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, ConfigDict
 from fastapi.middleware.cors import CORSMiddleware
 from alerts.store import AlertStore
-from analytics.gaps import rank_whitespace
+from analytics.gaps import collaboration_graph, emerging_topics, rank_whitespace, rank_whitespace_strategic
 from analytics.workspace import WorkspaceIndex, TAXONOMY, brief
 from search.index import SearchIndex
 from search.store import load_records
@@ -83,9 +83,9 @@ def _workspace():
     return snapshot.workspace if snapshot else WORKSPACE
 
 
-def do_search(q, mineral=None, stage=None, kind=None, limit=10, offset=0, org=None,**filters):
+def do_search(q, mineral=None, stage=None, kind=None, limit=10, offset=0, org=None, mode='legacy', **filters):
     return (_snapshot().index if CACHE else INDEX).search(q, mineral=mineral, stage=stage, kind=kind,
-        limit=limit, offset=offset, org=org,**filters)
+        limit=limit, offset=offset, org=org, mode=mode, **filters)
 
 
 def do_get_record(doc_id):
@@ -171,7 +171,8 @@ def api_search(q: str = "", mineral: str = None, stage: str = None,
                offset: int = Query(0, ge=0), org: str = None,
                publication_from: dt.date = None,publication_to: dt.date = None,
                publication_months: str = Query(None,max_length=959),relevance: Literal['all','in_scope','include_uncertain']='all',classified_only: bool=False,
-               trl_band: Literal['research','development','deployment'] = None):
+               trl_band: Literal['research','development','deployment'] = None,
+               mode: Literal['legacy', 'hybrid'] = 'hybrid'):
     months=None
     if publication_from and publication_to and publication_from>publication_to:raise HTTPException(422,'Start date must not be after end date')
     if publication_months:
@@ -181,7 +182,7 @@ def api_search(q: str = "", mineral: str = None, stage: str = None,
                 if len(month)!=7:raise ValueError()
                 month_bounds(month)
         except ValueError:raise HTTPException(422,'Use YYYY-MM publication months')
-    return do_search(q,mineral=mineral,stage=stage,kind=kind,limit=limit,offset=offset,org=org,
+    return do_search(q,mineral=mineral,stage=stage,kind=kind,limit=limit,offset=offset,org=org,mode=mode,
         publication_from=publication_from,publication_to=publication_to,publication_months=months,relevance=relevance,classified_only=classified_only,trl_band=trl_band)
 
 
@@ -274,6 +275,24 @@ def api_whitespace(top: int = Query(10, ge=1, le=100)):
 @app.get("/gaps/collaborations")
 def api_collaborations(org: str = None, limit: int = Query(20, ge=1, le=100)):
     return do_collaborations(org, limit)
+
+
+@app.get("/gaps/strategic")
+def api_gaps_strategic(top: int = Query(10, ge=1, le=100)):
+    if not _workspace().coverage["research_comparison_available"]:
+        return {"top": []}
+    return {"top": rank_whitespace_strategic(do_matrix())[:top]}
+
+
+@app.get("/analytics/graph")
+def api_analytics_graph(org: str = None, limit: int = Query(20, ge=1, le=100)):
+    canon = _workspace().canonical(org) if org else None
+    return collaboration_graph(_records(), focus_org=canon, limit=limit)
+
+
+@app.get("/analytics/emerging")
+def api_analytics_emerging(top_k: int = Query(15, ge=1, le=50), min_total: int = Query(2, ge=1, le=100)):
+    return {"topics": emerging_topics(_records(), top_k=top_k, min_total=min_total)}
 
 
 class SubscriptionRequest(BaseModel):
@@ -466,7 +485,9 @@ def api_assistant_answer(body: AssistantAnswerRequest, request: Request):
     if set(body.context) - allowed:
         raise HTTPException(422, 'Unknown assistant context')
     try:
-        planned = AssistantContextRequest(**plan(body.question, body.context))
+        raw_plan = plan(body.question, body.context)
+        raw_plan.pop('minerals', None)
+        planned = AssistantContextRequest(**raw_plan)
     except ValueError:
         raise HTTPException(422, 'Invalid assistant context') from None
     data = assistant_context(planned)
