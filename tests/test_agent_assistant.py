@@ -15,9 +15,45 @@ def test_agent_handles_typos_formulas_and_hinglish():
     assert r2["mineral"] == "LI"
     assert r2["wants_chart"] is True
 
-    r3 = route_question("Explain black mass recycling with YouTube videos")
+    r3 = route_question("Show YouTube videos on black mass recycling")
     assert r3["wants_youtube"] is True
     assert r3["stage"] == "recycling"
+
+
+def test_trends_then_explain_followup():
+    t1 = run_agent(
+        "show me the trends",
+        records=api.RECORDS,
+        index=api.INDEX,
+        workspace=api.WORKSPACE,
+        periods=api.PERIODS,
+        live_external=False,
+    )
+    assert t1["route"]["operation"] == "trends"
+    assert t1["chart"] is not None
+    assert t1["chart"]["kind"] == "dual_line"
+    assert "Found 12 relevant records" not in t1["answer"]
+    assert t1["grounded"] is True
+
+    t2 = run_agent(
+        "explain",
+        history=[{
+            "role": "assistant",
+            "text": t1["answer"],
+            "operation": "trends",
+            "evidence_ids": [e["id"] for e in t1["evidence"]],
+            "route": t1["route"],
+        }],
+        records=api.RECORDS,
+        index=api.INDEX,
+        workspace=api.WORKSPACE,
+        periods=api.PERIODS,
+        live_external=False,
+    )
+    assert t2["route"]["operation"] == "explain"
+    assert "video explainers" not in t2["answer"].lower()
+    assert t2["chart"] is None
+    assert t2["grounded"] is True
 
 
 def test_agent_multi_turn_followup_inherits_context():

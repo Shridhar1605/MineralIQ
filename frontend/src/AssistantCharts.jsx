@@ -95,9 +95,10 @@ export default function AssistantCharts({ chart }) {
           {labels.map((lbl, idx) => {
             if (n > 5 && idx % 2 === 1 && idx !== n - 1) return null;
             const x = padL + idx * stepX;
+            const textLbl = lbl.length === 4 ? lbl : lbl.slice(2);
             return (
               <text key={idx} x={x} y={h - 6} textAnchor="middle" className="chart-label">
-                {lbl.slice(2)}
+                {textLbl}
               </text>
             );
           })}
@@ -139,7 +140,7 @@ export default function AssistantCharts({ chart }) {
         <line x1={padL} y1={h - padB} x2={w - padR} y2={h - padB} stroke="var(--line, #dce4ed)" />
         {labels.map((lbl, idx) => {
           const gx = padL + idx * groupW + (groupW - series.length * (barW + 2)) / 2;
-          const short = lbl.length > 10 ? `${lbl.slice(0, 9)}…` : lbl;
+          const short = lbl.length > 12 ? `${lbl.slice(0, 11)}…` : lbl;
           return (
             <g key={idx}>
               {series.map((s, sIdx) => {

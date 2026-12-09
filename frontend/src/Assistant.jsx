@@ -120,9 +120,15 @@ export default function Assistant({ params, navigate }) {
     setBusy(true);
     const id = `${Date.now()}-${Math.random()}`;
     const history = messages
-      .filter(m => m.route || m.role === 'user')
+      .filter(m => m.route || m.data?.evidence || m.role === 'user')
       .slice(-6)
-      .map(m => ({ role: m.role, text: m.text, route: m.route || null }));
+      .map(m => ({
+        role: m.role,
+        text: m.text,
+        operation: m.route?.operation || m.data?.operation || null,
+        evidence_ids: (m.data?.evidence || []).map(e => e.id).filter(Boolean),
+        route: m.route || null,
+      }));
 
     setMessages(old => [
       ...old,

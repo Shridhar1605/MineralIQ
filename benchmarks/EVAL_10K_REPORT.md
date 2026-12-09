@@ -4,13 +4,13 @@
 - **Answered Cleanly:** `10,000 / 10,000` (`100.00%`)
 - **Crashes / Unhandled Errors:** `0`
 - **Grounded Citation & Number Checks Passed:** `10,000 / 10,000` (`100.00%`)
-- **Throughput & Latency:** `2023.8 queries/sec` · p50 `0.457 ms` · p95 `0.887 ms` · p99 `1.148 ms` (total `4.941 s`)
+- **Throughput & Latency:** `3252.1 queries/sec` · p50 `0.265 ms` · p95 `0.613 ms` · p99 `0.803 ms` (total `3.075 s`)
 
 ## Tool & Accuracy Summary
 
 - **Mineral Extraction (including typos, formulas, Hinglish & Hindi):** `91.35%`
 - **Intent / Operation Routing Accuracy:** `98.00%`
-- **Inline Chart Generation Accuracy:** `99.73%`
+- **Inline Chart Generation Accuracy:** `94.11%`
 - **YouTube Learning Tool Trigger Accuracy:** `100.00%`
 - **Live OpenAlex Fetch Trigger Accuracy:** `100.00%`
 - **Public Web Discovery Trigger Accuracy:** `100.00%`

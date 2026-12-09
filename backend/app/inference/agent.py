@@ -347,9 +347,9 @@ def route_question(question, context=None, history=None):
         or org
         or record_id
         or re.search(
-            r"\b(?:mineral|patents?|r&d|research|trl|readiness|whitespace|gaps?|trend|coverage|"
+            r"\b(?:mineral|patents?|r&d|research|trl|readiness|whitespace|gaps?|trends?|trending|coverage|"
             r"graph|chart|plot|diagram|collaborat|partner|emerging|surging|battery|cathode|anode|"
-            r"magnet|ore|brine|mine|mining|refining|openalex|ipo|csir|iit|india)\b",
+            r"magnet|ore|brine|mine|mining|refining|openalex|ipo|csir|iit|india|explain|elaborate|summarize)\b",
             norm,
         )
     )
@@ -378,14 +378,14 @@ def route_question(question, context=None, history=None):
     wants_chart = bool(
         re.search(
             r"\b(?:chart|graph|plot|visuali[sz]e|visual|bar|line|pie|diagram|compare|comparison|"
-            r"breakdown|distribution|versus|vs|trend|growth|monthly|gaps?|whitespace|trl|readiness|"
+            r"breakdown|distribution|versus|vs|trends?|trending|growth|monthly|yearly|timeline|gaps?|whitespace|trl|readiness|"
             r"top\s+org|collaborat|emerging|surging|coverage|summary)\b",
             norm,
         )
     )
     wants_youtube = bool(
         re.search(
-            r"\b(?:youtube|video|videos|watch|tutorial|explain|learn|walkthrough|lecture|course|teach)\b",
+            r"\b(?:youtube|video|videos|watch|tutorial|lecture|course)\b",
             norm,
         )
     )
@@ -402,9 +402,30 @@ def route_question(question, context=None, history=None):
         )
     )
 
+    prev_op = None
+    prev_evidence_ids = []
+    for prev in reversed(history):
+        if isinstance(prev, dict):
+            if not prev_op and (prev.get("operation") or (prev.get("route") or {}).get("operation")):
+                prev_op = prev.get("operation") or prev["route"]["operation"]
+            if not prev_evidence_ids and prev.get("evidence_ids"):
+                prev_evidence_ids = list(prev["evidence_ids"])
+            if prev_op or prev_evidence_ids:
+                break
+
+    is_explain_req = bool(
+        re.search(
+            r"^(?:explain|elaborate|clarify|why|meaning|details?|summarize|summarise)\b|"
+            r"\b(?:explain\s+(?:that|this|it|them|more|simply|in\s+simple)|what\s+does\s+(?:that|this)\s+mean|break\s+(?:it|that)\s+down|in\s+simple\s+words|tell\s+me\s+more)\b",
+            norm,
+        )
+    )
+
     op = context.get("operation")
     if not op or op == "auto":
-        if re.search(r"\b(?:strategic|import\s+reliance|vulnerab|priority\s+gap)\b", norm):
+        if is_explain_req and (history or record_id) and not re.search(r"\b(?:chart|graph|plot|video|youtube)\b", norm):
+            op = "explain"
+        elif re.search(r"\b(?:strategic|import\s+reliance|vulnerab|priority\s+gap)\b", norm):
             op = "strategic_gaps"
         elif re.search(r"\b(?:gaps?|whitespace|opportunit|under[- ]patented|paper[- ]rich)\b", norm):
             op = "gaps"
@@ -412,7 +433,7 @@ def route_question(question, context=None, history=None):
             op = "graph"
         elif re.search(r"\b(?:emerg|surging|burst|hot\s+topic|fastest\s+growing|rising)\b", norm):
             op = "emerging"
-        elif re.search(r"\b(?:trend|monthly|timeline|over\s+time|growth)\b", norm):
+        elif re.search(r"\b(?:trends?|trending|monthly|yearly|timeline|over\s+time|growth|by\s+year)\b", norm):
             op = "trends"
         elif re.search(r"\b(?:trl|readiness|maturity|pilot\s+vs|scale[- ]?up)\b", norm) and not re.search(r"\bfind|search|list|show\s+me\s+patents\b", norm):
             op = "trl"
@@ -428,11 +449,15 @@ def route_question(question, context=None, history=None):
             op = "live_fetch"
         elif wants_web and not minerals and not stages:
             op = "web_search"
+        elif is_explain_req:
+            op = "explain"
         else:
             op = "search"
 
     if op in ("trends", "gaps", "strategic_gaps", "graph", "emerging", "trl", "coverage"):
         wants_chart = True
+    if op == "explain" and not re.search(r"\b(?:chart|graph|plot)\b", norm):
+        wants_chart = False
 
     years = re.findall(r"\b(20\d{2})\b", raw)
     start = context.get("start") or (years[0] + "-01-01" if years else None)
@@ -466,14 +491,13 @@ def route_question(question, context=None, history=None):
         "wants_web": wants_web,
         "wants_live_fetch": wants_live_fetch,
         "clean_query": clean_query,
+        "prev_op": prev_op,
+        "prev_evidence_ids": prev_evidence_ids,
     }
 
 
 def _mineral_name_map():
-    if TAXONOMY_PATH.exists():
-        tax = json.loads(TAXONOMY_PATH.read_text())
-        return {m["id"]: m["name"] for m in tax.get("minerals", [])}
-    return {"LI": "Lithium", "REE": "Rare Earth Elements", "GRA": "Graphite", "CO": "Cobalt", "NI": "Nickel"}
+    return {"LI": "Lithium", "REE": "Rare Earths", "GRA": "Graphite", "CO": "Cobalt", "NI": "Nickel"}
 
 
 def build_chart_spec(route, records, result, evidence):
@@ -483,9 +507,10 @@ def build_chart_spec(route, records, result, evidence):
 
     if op == "trends" and result.get("series"):
         pts = result["series"][-8:]
+        is_yearly = result.get("granularity") == "year"
         return {
             "kind": "dual_line",
-            "title": "Monthly Patents vs Research Activity",
+            "title": "Yearly Patents vs Research Timeline" if is_yearly else "Monthly Patents vs Research Activity",
             "subtitle": f"Observed {pts[0]['month']} to {pts[-1]['month']}",
             "labels": [p["month"] for p in pts],
             "series": [
@@ -654,9 +679,42 @@ def synthesize_grounded_answer(question, route, evidence, result, chart, resourc
         if series:
             tot_p = sum(s["patents"] for s in series)
             tot_r = sum(s["research"] for s in series)
-            return f"Across {len(series)} observed months, MineralIQ shows {tot_p} patents and {tot_r} research publications. {cite_str}".strip()
+            unit = "years" if result.get("granularity") == "year" else "months"
+            peak = max(series, key=lambda s: (s["patents"] + s["research"], s["month"]))
+            return (
+                f"Across {len(series)} observed {unit} ({series[0]['month']} to {series[-1]['month']}), "
+                f"MineralIQ records {tot_p} patents and {tot_r} research items, peaking in {peak['month']} "
+                f"({peak['patents']} patents, {peak['research']} research). {cite_str}"
+            ).strip()
         if evidence:
             return f"No dated trend window matched those exact filters; showing closest records {cite_str}.".strip()
+
+    if op == "explain":
+        prev_op = route.get("prev_op")
+        if prev_op == "trends" and evidence:
+            lines = []
+            for e in evidence[:3]:
+                dt_str = (e.get("publication_date") or e.get("filing_date") or "")[:4]
+                yr = f" ({dt_str})" if dt_str else ""
+                abs_snip = (e.get("abstract") or "").split(".")[0].strip()
+                detail = f" — {abs_snip}" if abs_snip else ""
+                lines.append(f"- {e.get('title') or e['id']} [{e['id']}]{yr}{detail}")
+            return (
+                "Here is what those trends reflect in the underlying Indian filings and R&D:\n"
+                + "\n".join(lines)
+                + "\nNote: Fixture counts show observed sample filings by date; live OpenAlex/IPO feeds add continuous monthly volume."
+            )
+        if evidence:
+            lines = []
+            for e in evidence[:3]:
+                trl = (e.get("trl") or {})
+                trl_label = f"TRL {trl['level']} ({trl.get('band_label', 'estimated')})" if trl.get("level") else ""
+                orgs = ", ".join(e.get("orgs") or e.get("applicants") or [])
+                abs_snip = (e.get("abstract") or "").split(".")[0].strip()
+                meta = " · ".join(x for x in (orgs, trl_label) if x)
+                lines.append(f"- {e.get('title') or e['id']} [{e['id']}]" + (f" ({meta})" if meta else "") + (f": {abs_snip}." if abs_snip else ""))
+            return "Plain-English breakdown of the matched records:\n" + "\n".join(lines)
+        return "Ask about a mineral, patent, trend, or gap first and I will explain the underlying technology and numbers."
 
     if op == "coverage":
         by_kind = result.get("by_kind") or {}
@@ -667,18 +725,17 @@ def synthesize_grounded_answer(question, route, evidence, result, chart, resourc
         )
 
     if op == "learn_youtube":
-        vids = resources.get("videos") or []
-        if vids:
-            if evidence:
-                return f"Attached learning video explainers below alongside matching MineralIQ records {cite_str}.".strip()
-            return "Attached relevant YouTube learning videos below."
+        if evidence:
+            return f"Here are matching MineralIQ records on that topic {cite_str}.".strip()
+        return "Ask about a mineral, process stage, or trend to inspect matching MineralIQ records."
 
     if op == "web_search":
         webs = resources.get("web") or []
-        if webs:
-            if evidence:
-                return f"Attached public background references below alongside matching MineralIQ records {cite_str}.".strip()
-            return "Attached public web references for your query."
+        if webs and evidence:
+            return f"Matched MineralIQ records {cite_str} alongside background reference on {webs[0]['title']}.".strip()
+        if evidence:
+            return f"Matched MineralIQ records {cite_str}.".strip()
+        return "No matching local records were found; try specifying a critical mineral or process stage."
 
     if evidence:
         lines = []
@@ -791,9 +848,47 @@ def run_agent(
             result = periods.get("trends", s_d, e_d, route["mineral"], route["stage"], "in_scope")
         except Exception:
             result = {"series": []}
-        res = index.search(route["clean_query"], mineral=route["mineral"], stage=route["stage"], limit=4, mode="hybrid")
+        series = result.get("series") or []
+        if sum(s.get("patents", 0) + s.get("research", 0) for s in series) == 0:
+            # Fall back to yearly filing/publication timeline across matching corpus records
+            by_year = collections.defaultdict(lambda: {"patents": 0, "research": 0})
+            matched_recs = []
+            for r in records:
+                if route["mineral"] and route["mineral"] not in r.get("mineral_ids", []):
+                    continue
+                if route["stage"] and route["stage"] not in r.get("stage_ids", []):
+                    continue
+                d_str = r.get("publication_date") or r.get("filing_date") or ""
+                if len(d_str) >= 4 and d_str[:4].isdigit():
+                    yr = d_str[:4]
+                    if r.get("kind") in ("rd", "publication"):
+                        by_year[yr]["research"] += 1
+                    else:
+                        by_year[yr]["patents"] += 1
+                    matched_recs.append(r)
+            yearly = [
+                {"month": yr, "patents": by_year[yr]["patents"], "research": by_year[yr]["research"]}
+                for yr in sorted(by_year)
+            ]
+            result = {"series": yearly, "granularity": "year", "matched_records": len(matched_recs)}
+            matched_recs.sort(key=lambda r: (r.get("publication_date") or r.get("filing_date") or ""), reverse=True)
+            evidence = [_brief_ev(r) for r in matched_recs[:5]]
+        else:
+            res = index.search(route["clean_query"], mineral=route["mineral"], stage=route["stage"], limit=4, mode="hybrid")
+            by_id = {r["doc_id"]: r for r in records}
+            evidence = [_brief_ev(by_id[h["id"]]) for h in res["results"] if h["id"] in by_id]
+    elif op == "explain":
+        tools_used.append("context_explainer")
         by_id = {r["doc_id"]: r for r in records}
-        evidence = [_brief_ev(by_id[h["id"]]) for h in res["results"] if h["id"] in by_id]
+        prev_ids = route.get("prev_evidence_ids") or []
+        if prev_ids:
+            evidence = [_brief_ev(by_id[i]) for i in prev_ids if i in by_id][:5]
+        if not evidence and route.get("record_id") and route["record_id"] in by_id:
+            evidence = [_brief_ev(by_id[route["record_id"]])]
+        if not evidence:
+            res = index.search("", mineral=route["mineral"], stage=route["stage"], limit=4, mode="legacy")
+            evidence = [_brief_ev(by_id[h["id"]]) for h in res["results"] if h["id"] in by_id]
+        result = {"explained_records": len(evidence), "prev_op": route.get("prev_op")}
     elif op == "coverage":
         tools_used.append("coverage_summary")
         result = workspace.coverage
@@ -840,9 +935,9 @@ def run_agent(
         tools_used.append("web_scrapling_search")
         resources["web"] = search_web_public(route["clean_query"], limit=3, live=live_external)
 
-    # 4. Build inline chart spec if requested or analytically appropriate
+    # 4. Build inline chart spec only when analytically requested
     chart = None
-    if route["wants_chart"] or len(evidence) >= 2:
+    if route["wants_chart"]:
         tools_used.append("inline_chart")
         chart = build_chart_spec(route, records, result, evidence)
 
@@ -853,10 +948,6 @@ def run_agent(
         # Guarantee strictly grounded fallback using only verified record IDs & titles
         safe_lines = [f"- {e.get('title') or e['id']} [{e['id']}]" for e in evidence[:3]]
         answer = "Matching MineralIQ records:\n" + "\n".join(safe_lines)
-        if resources.get("videos"):
-            answer += "\nAttached YouTube learning videos below."
-        if resources.get("web"):
-            answer += "\nAttached public references below."
         grounded = bool(validate_answer(answer, evidence, result))
 
     return {
