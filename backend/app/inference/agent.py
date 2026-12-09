@@ -110,6 +110,12 @@ TYPO_MAP = {
     "वीडियो": "video",
 }
 
+HYDROGEN_RX = re.compile(
+    r"\b(?:hydrogen|green\s+hydrogen|h2|electroly[sz]ers?|fuel\s+cells?|pem|soec|sofc|alkaline\s+electrolysis)\b",
+    re.I,
+)
+HYDROGEN_MINERALS = ["NI", "GRA", "REE", "CO"]
+
 HINGLISH_HINTS = {
     "dikhao": "show",
     "batao": "tell",
@@ -276,6 +282,10 @@ def route_question(question, context=None, history=None):
             "wants_youtube": False,
             "wants_web": False,
             "wants_live_fetch": False,
+            "hydrogen_context": False,
+            "rank_target": None,
+            "rank_metric": None,
+            "rank_order": None,
             "clean_query": "",
         }
 
@@ -298,6 +308,10 @@ def route_question(question, context=None, history=None):
             "wants_youtube": False,
             "wants_web": False,
             "wants_live_fetch": False,
+            "hydrogen_context": False,
+            "rank_target": None,
+            "rank_metric": None,
+            "rank_order": None,
             "clean_query": "India critical minerals overview",
         }
 
@@ -306,6 +320,7 @@ def route_question(question, context=None, history=None):
     org = _extract_org(raw) or context.get("organisation")
     record_id = _extract_record_id(raw) or context.get("record_id")
     trl_band = _extract_trl_band(norm) or context.get("trl_band")
+    hydrogen_context = bool(HYDROGEN_RX.search(raw) or HYDROGEN_RX.search(norm))
     kind = (
         "patent"
         if re.search(r"\bpatents?\b", norm) and not re.search(r"\b(?:publications?|papers?|research|studies)\b", norm)
@@ -333,6 +348,8 @@ def route_question(question, context=None, history=None):
                 org = p_route["organisation"]
             if not record_id and p_route.get("record_id"):
                 record_id = p_route["record_id"]
+            if not hydrogen_context and is_followup and p_route.get("hydrogen_context"):
+                hydrogen_context = True
             break
 
     if not minerals and context.get("mineral"):
@@ -346,6 +363,7 @@ def route_question(question, context=None, history=None):
         or stages
         or org
         or record_id
+        or hydrogen_context
         or re.search(
             r"\b(?:mineral|patents?|r&d|research|trl|readiness|whitespace|gaps?|trends?|trending|coverage|"
             r"graph|chart|plot|diagram|collaborat|partner|emerging|surging|battery|cathode|anode|"
@@ -372,6 +390,10 @@ def route_question(question, context=None, history=None):
             "wants_youtube": False,
             "wants_web": False,
             "wants_live_fetch": False,
+            "hydrogen_context": False,
+            "rank_target": None,
+            "rank_metric": None,
+            "rank_order": None,
             "clean_query": "",
         }
 
@@ -391,7 +413,7 @@ def route_question(question, context=None, history=None):
     )
     wants_web = bool(
         re.search(
-            r"\b(?:internet|web|online|google|wikipedia|news|policy|background|context|what\s+is|why\s+is|india\s+import)\b",
+            r"\b(?:internet|web|online|google|wikipedia|news|policy|background|context|india\s+import)\b",
             norm,
         )
     )
@@ -420,10 +442,36 @@ def route_question(question, context=None, history=None):
             norm,
         )
     )
+    is_ranking_req = bool(
+        re.search(
+            r"\b(?:highest|most|top|leading|largest|biggest|maximum|lowest|least|fewest|smallest|minimum|rank(?:ing|ed)?|leaderboard)\b",
+            norm,
+        )
+    )
+    rank_target = (
+        "organisation"
+        if re.search(
+            r"\b(?:org|organi[sz]ations?|institutes?|institutions?|labs?|universit|compan|applicants?|who\s+files|who\s+has)\b",
+            norm,
+        )
+        else "mineral"
+    )
+    rank_metric = (
+        "patents"
+        if re.search(r"\bpatents?\b", norm) and not re.search(r"\b(?:research|papers?|publications?)\b", norm)
+        else "research"
+        if re.search(r"\b(?:research|papers?|publications?|r&d)\b", norm) and not re.search(r"\bpatents?\b", norm)
+        else "total"
+    )
+    rank_order = (
+        "asc"
+        if re.search(r"\b(?:lowest|least|fewest|smallest|minimum)\b", norm)
+        else "desc"
+    )
 
     op = context.get("operation")
     if not op or op == "auto":
-        if is_explain_req and (history or record_id) and not re.search(r"\b(?:chart|graph|plot|video|youtube)\b", norm):
+        if is_explain_req and (history or record_id) and not is_ranking_req and not re.search(r"\b(?:chart|graph|plot|video|youtube)\b", norm):
             op = "explain"
         elif re.search(r"\b(?:strategic|import\s+reliance|vulnerab|priority\s+gap)\b", norm):
             op = "strategic_gaps"
@@ -439,6 +487,8 @@ def route_question(question, context=None, history=None):
             op = "trl"
         elif re.search(r"\b(?:coverage|how\s+many\s+records|dataset|totals?|overview|summary|dashboard)\b", norm):
             op = "coverage"
+        elif is_ranking_req and domain_hit:
+            op = "ranking"
         elif record_id and re.search(r"\b(?:record|this|explain|detail|summarize|summarise)\b", norm):
             op = "record"
         elif org and re.search(r"\b(?:profile|who\s+is|about|co[- ]?org|this\s+organi[sz]ation|partner)\b", norm):
@@ -454,7 +504,7 @@ def route_question(question, context=None, history=None):
         else:
             op = "search"
 
-    if op in ("trends", "gaps", "strategic_gaps", "graph", "emerging", "trl", "coverage"):
+    if op in ("trends", "gaps", "strategic_gaps", "graph", "emerging", "trl", "coverage", "ranking"):
         wants_chart = True
     if op == "explain" and not re.search(r"\b(?:chart|graph|plot)\b", norm):
         wants_chart = False
@@ -467,7 +517,7 @@ def route_question(question, context=None, history=None):
         "show", "find", "search", "for", "what", "which", "are", "the", "a", "an", "of", "in", "about",
         "please", "tell", "me", "patents", "patent", "records", "record", "research", "and", "with",
         "related", "recent", "on", "is", "do", "you", "know", "more", "give", "make", "draw", "plot",
-        "chart", "graph", "video", "videos", "youtube", "explain", "fetch", "live", "want", "see", "can",
+        "chart", "graph", "video", "videos", "youtube", "explain", "fetch", "live", "want", "see", "can", "hey",
     }
     clean_tokens = [t for t in norm.split() if t not in stop and not re.fullmatch(r"20\d{2}", t)]
     clean_query = " ".join(clean_tokens)[:250] or " ".join(minerals + stages) or "critical minerals"
@@ -490,6 +540,10 @@ def route_question(question, context=None, history=None):
         "wants_youtube": wants_youtube,
         "wants_web": wants_web,
         "wants_live_fetch": wants_live_fetch,
+        "hydrogen_context": hydrogen_context,
+        "rank_target": rank_target,
+        "rank_metric": rank_metric,
+        "rank_order": rank_order,
         "clean_query": clean_query,
         "prev_op": prev_op,
         "prev_evidence_ids": prev_evidence_ids,
@@ -573,6 +627,35 @@ def build_chart_spec(route, records, result, evidence):
             ],
         }
 
+    if op == "ranking" and result.get("ranking"):
+        rows = result["ranking"][:6]
+        metric = result.get("metric", "total")
+        if result.get("target") == "organisation":
+            metric_label = "Patents" if metric == "patents" else "Research" if metric == "research" else "Records"
+            return {
+                "kind": "horizontal_bar",
+                "title": f"Organisations Ranked by {metric_label}",
+                "subtitle": f"Across {result.get('total_records', len(records))} indexed records",
+                "labels": [r["name"] for r in rows],
+                "series": [
+                    {
+                        "name": metric_label,
+                        "color": "action" if metric == "patents" else "teal",
+                        "values": [r.get(metric, r["total"]) for r in rows],
+                    }
+                ],
+            }
+        return {
+            "kind": "bar",
+            "title": "Critical Minerals Ranked by Patents vs Research",
+            "subtitle": f"Across {result.get('total_records', len(records))} indexed records",
+            "labels": [r["label"] for r in rows],
+            "series": [
+                {"name": "Patents", "color": "action", "values": [r["patents"] for r in rows]},
+                {"name": "Research", "color": "teal", "values": [r["research"] for r in rows]},
+            ],
+        }
+
     # Default / coverage / search: breakdown across minerals (Patents vs Research)
     target_recs = evidence if evidence and op == "search" and len(evidence) >= 2 else records
     pat_counts = collections.Counter()
@@ -640,6 +723,27 @@ def synthesize_grounded_answer(question, route, evidence, result, chart, resourc
 
     ev_cites = [f"[{e['id']}]" for e in evidence if e.get("id")]
     cite_str = " ".join(ev_cites[:4])
+
+    if route.get("hydrogen_context") and op in ("search", "explain", "web_search", "live_fetch") and evidence:
+        def _cite_for(mid):
+            for item in evidence:
+                if mid in (item.get("minerals") or []):
+                    return f"[{item['id']}]"
+            return ev_cites[0]
+
+        intro = (
+            "Here is how India's green hydrogen value chain connects directly to critical minerals tracked in MineralIQ:"
+            if op == "explain"
+            else "MineralIQ tracks critical minerals directly needed for green hydrogen electrolysers and fuel cells (note: platinum-group metals like iridium and platinum are not primary MineralIQ dataset scope yet, so evidence centres on nickel, graphite, rare earths, and cobalt):"
+        )
+        lines = [
+            f"- **Nickel** — core electrode and Raney-nickel catalyst metal for alkaline and AEM water electrolysers {_cite_for('NI')}",
+            f"- **Graphite** — high-purity conductive material for fuel-cell and electrolyser bipolar plates and gas diffusion layers {_cite_for('GRA')}",
+            f"- **Rare Earths** — stabilised oxide ceramics in solid-oxide electrolysers (SOEC/SOFC) and permanent magnets in hydrogen compressors {_cite_for('REE')}",
+            f"- **Cobalt** — oxygen-evolution electrocatalyst alloys and corrosion-resistant electrode coatings {_cite_for('CO')}",
+        ]
+        live_note = "\n\nLive OpenAlex literature on green hydrogen electrolysers has been attached alongside local MineralIQ records." if resources.get("live_fetched") else ""
+        return f"{intro}\n" + "\n".join(lines) + live_note
 
     if op == "strategic_gaps" or op == "gaps":
         top = (result.get("top_gaps") or [])[:3]
@@ -716,6 +820,35 @@ def synthesize_grounded_answer(question, route, evidence, result, chart, resourc
             return "Plain-English breakdown of the matched records:\n" + "\n".join(lines)
         return "Ask about a mineral, patent, trend, or gap first and I will explain the underlying technology and numbers."
 
+    if op == "ranking" and result.get("ranking"):
+        ranked = result["ranking"]
+        top = ranked[0]
+        metric = result.get("metric", "total")
+        order = result.get("order", "desc")
+        direction = "lowest" if order == "asc" else "highest"
+        if result.get("target") == "organisation":
+            metric_word = "patents" if metric == "patents" else "research records" if metric == "research" else "total records"
+            head = (
+                f"**{top['name']}** has the {direction} volume of {metric_word} in MineralIQ "
+                f"({top['patents']} patents, {top['research']} research, {top['total']} total) {cite_str}".strip()
+            )
+            lines = [
+                f"- **{r['name']}** — {r['patents']} patents, {r['research']} research ({r['total']} total)"
+                for r in ranked[:5]
+            ]
+            return head + "\n" + "\n".join(lines)
+        metric_word = "patents" if metric == "patents" else "research activity" if metric == "research" else "total indexed records"
+        top_pat_word = "patent" if top["patents"] == 1 else "patents"
+        head = (
+            f"**{top['label']}** ranks {direction} for {metric_word} in MineralIQ "
+            f"with **{top['patents']} {top_pat_word}** and {top['research']} research items ({top['total']} total records) {cite_str}".strip()
+        )
+        lines = [
+            f"- **{r['label']}** — {r['patents']} {'patent' if r['patents'] == 1 else 'patents'}, {r['research']} research ({r['total']} total)"
+            for r in ranked
+        ]
+        return head + "\n" + "\n".join(lines)
+
     if op == "coverage":
         by_kind = result.get("by_kind") or {}
         return (
@@ -730,11 +863,12 @@ def synthesize_grounded_answer(question, route, evidence, result, chart, resourc
         return "Ask about a mineral, process stage, or trend to inspect matching MineralIQ records."
 
     if op == "web_search":
-        webs = resources.get("web") or []
-        if webs and evidence:
-            return f"Matched MineralIQ records {cite_str} alongside background reference on {webs[0]['title']}.".strip()
         if evidence:
-            return f"Matched MineralIQ records {cite_str}.".strip()
+            lines = [
+                f"- {e.get('title') or e['id']} [{e['id']}] ({e.get('kind') or 'record'})"
+                for e in evidence[:3]
+            ]
+            return "Relevant MineralIQ records:\n" + "\n".join(lines)
         return "No matching local records were found; try specifying a critical mineral or process stage."
 
     if evidence:
@@ -885,6 +1019,14 @@ def run_agent(
             evidence = [_brief_ev(by_id[i]) for i in prev_ids if i in by_id][:5]
         if not evidence and route.get("record_id") and route["record_id"] in by_id:
             evidence = [_brief_ev(by_id[route["record_id"]])]
+        if not evidence and route.get("hydrogen_context"):
+            seen_ids = set()
+            for mid in HYDROGEN_MINERALS:
+                for r in records:
+                    if mid in r.get("mineral_ids", []) and r["doc_id"] not in seen_ids:
+                        evidence.append(_brief_ev(r))
+                        seen_ids.add(r["doc_id"])
+                        break
         if not evidence:
             res = index.search("", mineral=route["mineral"], stage=route["stage"], limit=4, mode="legacy")
             evidence = [_brief_ev(by_id[h["id"]]) for h in res["results"] if h["id"] in by_id]
@@ -893,31 +1035,145 @@ def run_agent(
         tools_used.append("coverage_summary")
         result = workspace.coverage
         evidence = [_brief_ev(r) for r in records[:4]]
+    elif op == "ranking":
+        tools_used.append("mineral_ranking" if route.get("rank_target") != "organisation" else "org_ranking")
+        target = route.get("rank_target") or "mineral"
+        metric = route.get("rank_metric") or "total"
+        order = route.get("rank_order") or "desc"
+        m_names = _mineral_name_map()
+        ranked_rows = []
+        if target == "organisation":
+            for org_name, org_recs in workspace.org_records.items():
+                filtered = [
+                    r
+                    for r in org_recs
+                    if (not route["mineral"] or route["mineral"] in r.get("mineral_ids", []))
+                    and (not route["stage"] or route["stage"] in r.get("stage_ids", []))
+                ]
+                if not filtered:
+                    continue
+                pat_c = sum(1 for r in filtered if r.get("kind") == "patent")
+                res_c = len(filtered) - pat_c
+                ranked_rows.append({
+                    "name": org_name,
+                    "patents": pat_c,
+                    "research": res_c,
+                    "total": len(filtered),
+                })
+            ranked_rows.sort(
+                key=lambda r: (r[metric], r["total"], r["name"]),
+                reverse=(order == "desc"),
+            )
+            top_recs = workspace.org_records.get(ranked_rows[0]["name"], []) if ranked_rows else []
+            if route["mineral"] or route["stage"]:
+                top_recs = [
+                    r for r in top_recs
+                    if (not route["mineral"] or route["mineral"] in r.get("mineral_ids", []))
+                    and (not route["stage"] or route["stage"] in r.get("stage_ids", []))
+                ]
+            if metric == "patents":
+                top_recs = sorted(top_recs, key=lambda r: 0 if r.get("kind") == "patent" else 1)
+            elif metric == "research":
+                top_recs = sorted(top_recs, key=lambda r: 0 if r.get("kind") != "patent" else 1)
+            evidence = [_brief_ev(r) for r in top_recs[:5]]
+        else:
+            seen_m = ["LI", "REE", "GRA", "CO", "NI"]
+            for r in records:
+                for m in r.get("mineral_ids", []):
+                    if m not in seen_m:
+                        seen_m.append(m)
+            for mid in seen_m:
+                matched = [
+                    r
+                    for r in records
+                    if mid in r.get("mineral_ids", [])
+                    and (not route["stage"] or route["stage"] in r.get("stage_ids", []))
+                ]
+                if not matched and mid not in ("LI", "REE", "GRA", "CO", "NI"):
+                    continue
+                pat_c = sum(1 for r in matched if r.get("kind") == "patent")
+                res_c = len(matched) - pat_c
+                ranked_rows.append({
+                    "mineral": mid,
+                    "label": m_names.get(mid, mid),
+                    "patents": pat_c,
+                    "research": res_c,
+                    "total": len(matched),
+                })
+            ranked_rows.sort(
+                key=lambda r: (r[metric], r["total"], r["label"]),
+                reverse=(order == "desc"),
+            )
+            top_m = ranked_rows[0]["mineral"] if ranked_rows else None
+            top_recs = [
+                r
+                for r in records
+                if (not top_m or top_m in r.get("mineral_ids", []))
+                and (not route["stage"] or route["stage"] in r.get("stage_ids", []))
+            ]
+            if metric == "patents":
+                top_recs.sort(key=lambda r: 0 if r.get("kind") == "patent" else 1)
+            elif metric == "research":
+                top_recs.sort(key=lambda r: 0 if r.get("kind") != "patent" else 1)
+            evidence = [_brief_ev(r) for r in top_recs[:5]]
+        result = {
+            "target": target,
+            "metric": metric,
+            "order": order,
+            "ranking": ranked_rows,
+            "total_records": len(records),
+        }
     else:
         tools_used.append("rust_hybrid_search")
-        res = index.search(
-            route["clean_query"],
-            mineral=route["mineral"],
-            stage=route["stage"],
-            kind=route["kind"],
-            trl_band=route["trl_band"],
-            org=route["organisation"],
-            limit=5,
-            mode="hybrid",
-        )
-        # Relax over-constrained filters gracefully if zero hits
-        if not res["results"] and (route["mineral"] or route["stage"] or route["trl_band"] or route["kind"]):
-            res = index.search(route["clean_query"], mineral=route["mineral"], limit=5, mode="hybrid")
-        if not res["results"]:
-            res = index.search("", mineral=route["mineral"], limit=5, mode="legacy")
-        by_id = {r["doc_id"]: r for r in records}
-        evidence = [_brief_ev(by_id[h["id"]]) for h in res["results"] if h["id"] in by_id]
-        result = {"count": res["count"], "elapsed_ms": res["elapsed_ms"]}
+        if route.get("hydrogen_context"):
+            tools_used.append("hydrogen_mineral_bridge")
+            picked = []
+            seen_ids = set()
+            # 1. Any direct text hit in local corpus
+            res = index.search(route["clean_query"], limit=4, mode="hybrid")
+            by_id = {r["doc_id"]: r for r in records}
+            for h in res["results"]:
+                if h["id"] in by_id and h["id"] not in seen_ids:
+                    picked.append(_brief_ev(by_id[h["id"]]))
+                    seen_ids.add(h["id"])
+            # 2. Ensure coverage across core hydrogen-critical minerals (NI, GRA, REE, CO)
+            for mid in HYDROGEN_MINERALS:
+                for r in records:
+                    if mid in r.get("mineral_ids", []) and r["doc_id"] not in seen_ids:
+                        picked.append(_brief_ev(r))
+                        seen_ids.add(r["doc_id"])
+                        break
+            evidence = picked[:6]
+            result = {"count": len(evidence), "hydrogen_minerals": HYDROGEN_MINERALS}
+        else:
+            res = index.search(
+                route["clean_query"],
+                mineral=route["mineral"],
+                stage=route["stage"],
+                kind=route["kind"],
+                trl_band=route["trl_band"],
+                org=route["organisation"],
+                limit=5,
+                mode="hybrid",
+            )
+            # Relax over-constrained filters gracefully if zero hits
+            if not res["results"] and (route["mineral"] or route["stage"] or route["trl_band"] or route["kind"]):
+                res = index.search(route["clean_query"], mineral=route["mineral"], limit=5, mode="hybrid")
+            if not res["results"]:
+                res = index.search("", mineral=route["mineral"], limit=5, mode="legacy")
+            by_id = {r["doc_id"]: r for r in records}
+            evidence = [_brief_ev(by_id[h["id"]]) for h in res["results"] if h["id"] in by_id]
+            result = {"count": res["count"], "elapsed_ms": res["elapsed_ms"]}
 
     # 2. Live OpenAlex fetch if explicitly requested or local evidence is sparse
-    if route["wants_live_fetch"] or (len(evidence) < 2 and op in ("search", "live_fetch")):
+    needs_hydrogen_live = route.get("hydrogen_context") and not any(
+        "hydrogen" in ((e.get("title") or "") + " " + (e.get("abstract") or "")).lower()
+        for e in evidence
+    )
+    if route["wants_live_fetch"] or needs_hydrogen_live or (len(evidence) < 2 and op in ("search", "live_fetch")):
         tools_used.append("live_openalex_fetch")
-        live_rows = fetch_live_openalex(route["clean_query"], limit=4, live=live_external)
+        live_q = "green hydrogen electrolyser nickel critical minerals" if route.get("hydrogen_context") else route["clean_query"]
+        live_rows = fetch_live_openalex(live_q, limit=4, live=live_external)
         if live_rows:
             resources["live_fetched"] = len(live_rows)
             seen = {e["id"] for e in evidence}

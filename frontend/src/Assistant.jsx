@@ -5,10 +5,90 @@ import './assistant.css';
 
 const BASE = import.meta.env?.VITE_API_BASE || '';
 const EXAMPLES = [
+  'What about green hydrogen in India?',
   'Find lithium recycling patents',
-  'Show graphite publication trends',
-  'Which areas are shortlisted as gaps?',
+  'Show critical mineral trends & gaps',
 ];
+
+function renderInlineSegments(text, evidenceById, onOpenRecord) {
+  const tokens = String(text || '').split(/(\*\*[^*]+\*\*|\[[A-Za-z0-9._:/-]+\])/g);
+  return tokens.map((part, idx) => {
+    if (!part) return null;
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith('[') && part.endsWith(']') && part.length > 2) {
+      const id = part.slice(1, -1);
+      if (evidenceById[id]) {
+        return (
+          <button
+            key={idx}
+            type="button"
+            className="assistant-cite-chip"
+            title={evidenceById[id].title || id}
+            onClick={() => onOpenRecord(id)}
+          >
+            {id}
+          </button>
+        );
+      }
+      return (
+        <span key={idx} className="assistant-cite-tag">
+          {id}
+        </span>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+function FormattedAnswer({ text, evidence, onOpenRecord }) {
+  const evidenceById = Object.fromEntries((evidence || []).map(r => [r.id, r]));
+  const lines = String(text || '').split('\n');
+  const blocks = [];
+  let listItems = [];
+
+  const flushList = () => {
+    if (listItems.length) {
+      blocks.push({ type: 'list', items: listItems });
+      listItems = [];
+    }
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      flushList();
+      continue;
+    }
+    const bulletMatch = trimmed.match(/^(?:[-*•]|\d+\.)\s+(.*)$/);
+    if (bulletMatch) {
+      listItems.push(bulletMatch[1]);
+    } else {
+      flushList();
+      blocks.push({ type: 'p', text: trimmed });
+    }
+  }
+  flushList();
+
+  if (!blocks.length) return <p>{text}</p>;
+
+  return (
+    <div className="assistant-prose">
+      {blocks.map((block, idx) =>
+        block.type === 'list' ? (
+          <ul key={idx} className="assistant-list">
+            {block.items.map((item, liIdx) => (
+              <li key={liIdx}>{renderInlineSegments(item, evidenceById, onOpenRecord)}</li>
+            ))}
+          </ul>
+        ) : (
+          <p key={idx}>{renderInlineSegments(block.text, evidenceById, onOpenRecord)}</p>
+        )
+      )}
+    </div>
+  );
+}
 
 export default function Assistant({ params, navigate }) {
   const [open, setOpen] = useState(false);
@@ -25,6 +105,8 @@ export default function Assistant({ params, navigate }) {
   const focus = useRef(null);
   const launcher = useRef(null);
   const recogRef = useRef(null);
+  const bodyRef = useRef(null);
+  const textareaRef = useRef(null);
 
   const speechSupported =
     typeof window !== 'undefined' &&
@@ -54,6 +136,19 @@ export default function Assistant({ params, navigate }) {
     return () => document.removeEventListener('keydown', key);
   }, [open]);
 
+  useEffect(() => {
+    if (bodyRef.current) {
+      bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+    }
+  }, [messages, busy]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 92)}px`;
+  }, [question, open]);
+
   const close = () => {
     setOpen(false);
     launcher.current?.focus();
@@ -72,7 +167,7 @@ export default function Assistant({ params, navigate }) {
       return;
     }
     window.speechSynthesis.cancel();
-    const clean = text.replace(/\[[^\]]+\]/g, '').replace(/\s+/g, ' ').trim();
+    const clean = text.replace(/\[[^\]]+\]/g, '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
     const utter = new SpeechSynthesisUtterance(clean);
     utter.lang = voiceLang;
     utter.onend = () => setSpeakingId(null);
@@ -111,6 +206,11 @@ export default function Assistant({ params, navigate }) {
     recog.start();
   };
 
+  const openRecord = recordId => {
+    navigate({ page: 'search', record: recordId });
+    close();
+  };
+
   const submit = async (input = question) => {
     const text = input.trim();
     if (!text || busy) return;
@@ -133,7 +233,7 @@ export default function Assistant({ params, navigate }) {
     setMessages(old => [
       ...old,
       { role: 'user', text },
-      { role: 'assistant', id, text: 'Retrieving evidence…' },
+      { role: 'assistant', id, text: 'Thinking…' },
     ]);
 
     const controller = new AbortController();
@@ -161,7 +261,7 @@ export default function Assistant({ params, navigate }) {
         if (value.type === 'evidence') {
           setMessages(old =>
             old.map(m =>
-              m.id === id ? { ...m, text: 'Review the evidence below.', data: value.data } : m
+              m.id === id ? { ...m, text: 'Review the matched MineralIQ evidence below.', data: value.data } : m
             )
           );
         } else if (value.type === 'enrichment') {
@@ -210,18 +310,18 @@ export default function Assistant({ params, navigate }) {
       <button
         ref={launcher}
         className="assistant-launch"
-        onClick={() => setOpen(true)}
         aria-expanded={open}
         aria-controls="assistant-panel"
+        onClick={() => setOpen(true)}
       >
-        ✦ <span>Ask MineralIQ</span>
+        Ask MineralIQ
       </button>
       {open && (
         <section id="assistant-panel" className="assistant-panel" aria-label="Ask MineralIQ">
           <header className="assistant-header">
-            <div>
-              <span className="assistant-eyebrow">RESEARCH ASSISTANT</span>
+            <div className="assistant-title-group">
               <h2>Ask MineralIQ</h2>
+              <span className="assistant-subline">Evidence-backed research assistant</span>
             </div>
             <button
               ref={focus}
@@ -232,123 +332,164 @@ export default function Assistant({ params, navigate }) {
               ×
             </button>
           </header>
-          <div className="assistant-meta">
-            <strong>Evidence-backed answers</strong>
-            <span>Answers are generated on the MineralIQ server. Review the linked sources.</span>
-          </div>
-          <div className="assistant-body" aria-live="polite">
+
+          <div ref={bodyRef} className="assistant-body" aria-live="polite">
             {!messages.length && (
               <div className="assistant-intro">
-                <h3>Explore the evidence.</h3>
-                <p>Ask about patents, research activity or investigation areas.</p>
+                <h3>Ask anything about critical minerals</h3>
+                <p>Search Indian patents, R&amp;D gaps, trends, green hydrogen links, or technical explainers.</p>
                 <div className="assistant-suggestions">
                   {EXAMPLES.map(example => (
                     <button key={example} onClick={() => submit(example)} disabled={busy}>
-                      {example} <span>↗</span>
+                      <span>{example}</span>
+                      <span className="assistant-arrow">↗</span>
                     </button>
                   ))}
                 </div>
               </div>
             )}
-            {messages.map((message, i) => (
-              <div className={`assistant-message ${message.role}`} key={i}>
-                <div className="assistant-role-row">
-                  <span className="assistant-role">
-                    {message.role === 'user' ? 'YOU' : 'MINERALIQ'}
-                  </span>
-                  {message.role === 'assistant' && ttsSupported && message.text && (
-                    <button
-                      type="button"
-                      className="assistant-speak-btn"
-                      onClick={() => speakText(message.id || i, message.text)}
-                      aria-label={speakingId === (message.id || i) ? 'Stop audio' : 'Listen to answer'}
-                    >
-                      {speakingId === (message.id || i) ? 'Stop audio' : 'Listen'}
+
+            <div className="assistant-thread">
+              {messages.map((message, i) => (
+                <div className={`assistant-message ${message.role}`} key={message.id || i}>
+                  {message.role === 'user' ? (
+                    <div className="assistant-user-bubble">{message.text}</div>
+                  ) : (
+                    <div className="assistant-reply-block">
+                      <FormattedAnswer
+                        text={message.text}
+                        evidence={message.data?.evidence}
+                        onOpenRecord={openRecord}
+                      />
+
+                      {message.chart && <AssistantCharts chart={message.chart} />}
+
+                      {(message.model || (ttsSupported && message.text)) && (
+                        <div className="assistant-reply-meta">
+                          {message.model && (
+                            <span className="assistant-status">Evidence-backed · MineralIQ</span>
+                          )}
+                          {ttsSupported && message.text && (
+                            <button
+                              type="button"
+                              className="assistant-speak-btn"
+                              onClick={() => speakText(message.id || i, message.text)}
+                              aria-label={speakingId === (message.id || i) ? 'Stop audio' : 'Listen to answer'}
+                            >
+                              {speakingId === (message.id || i) ? 'Stop' : 'Listen'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {message.data && (
+                        <div className="assistant-evidence">
+                          {message.data.notice && (
+                            <p className="assistant-evidence-notice">{message.data.notice}</p>
+                          )}
+                          <div className="assistant-evidence-list">
+                            {message.data.evidence?.map(row => (
+                              <button
+                                key={row.id}
+                                type="button"
+                                onClick={() => openRecord(row.id)}
+                              >
+                                <span className="assistant-ev-title">
+                                  <strong>{row.title || row.id}</strong>
+                                  <small>
+                                    {row.id} · {row.kind || 'record'}
+                                  </small>
+                                </span>
+                                <span className="assistant-arrow">↗</span>
+                              </button>
+                            ))}
+                            {['trends', 'gaps', 'coverage'].includes(message.data.operation) && (
+                              <button
+                                type="button"
+                                className="assistant-ev-nav"
+                                onClick={() => {
+                                  navigate({ page: message.data.operation });
+                                  close();
+                                }}
+                              >
+                                <span>Open {message.data.operation} view</span>
+                                <span className="assistant-arrow">↗</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+              {busy && (
+                <p role="status" className="assistant-busy-status">
+                  Searching MineralIQ records…
+                </p>
+              )}
+              {error && (
+                <div role="alert" className="assistant-error">
+                  <span>{error}</span>{' '}
+                  {last && !busy && (
+                    <button type="button" onClick={() => submit(last)}>
+                      Retry
                     </button>
                   )}
                 </div>
-                <p>{message.text}</p>
-                {message.model && (
-                  <p className="assistant-status">Generated answer · Review the evidence</p>
-                )}
-                {message.chart && <AssistantCharts chart={message.chart} />}
-                {message.data && (
-                  <div className="assistant-evidence">
-                    <p>{message.data.notice}</p>
-                    {message.data.evidence?.map(row => (
-                      <button
-                        key={row.id}
-                        onClick={() => {
-                          navigate({ page: 'search', record: row.id });
-                          close();
-                        }}
-                      >
-                        <span>
-                          {row.title || row.id}
-                          <small>
-                            {row.id} · {row.kind || 'record'}
-                          </small>
-                        </span>
-                        <span>↗</span>
-                      </button>
-                    ))}
-                    {['trends', 'gaps', 'coverage'].includes(message.data.operation) && (
-                      <button
-                        onClick={() => {
-                          navigate({ page: message.data.operation });
-                          close();
-                        }}
-                      >
-                        Open {message.data.operation} ↗
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-            {busy && <p role="status">Retrieving evidence and preparing an answer…</p>}
-            {error && (
-              <div role="alert" className="assistant-error">
-                {error}{' '}
-                {last && !busy && <button onClick={() => submit(last)}>Retry</button>}
-              </div>
-            )}
+              )}
+            </div>
           </div>
+
           <div className="assistant-controls">
             <form
+              className="assistant-composer"
               onSubmit={e => {
                 e.preventDefault();
                 submit();
               }}
             >
-              <label htmlFor="assistant-operation">Research type</label>
-              <select
-                id="assistant-operation"
-                value={operation}
-                onChange={e => setOperation(e.target.value)}
-              >
-                <option value="auto">Choose automatically</option>
-                {['search', 'record', 'organisation', 'trends', 'gaps', 'coverage'].map(
-                  item => (
-                    <option key={item} value={item}>
-                      {item[0].toUpperCase() + item.slice(1)}
-                    </option>
-                  )
-                )}
-              </select>
-              <label htmlFor="assistant-question">Your question</label>
+              <label htmlFor="assistant-question" className="sr-only">
+                Your question
+              </label>
               <textarea
+                ref={textareaRef}
                 id="assistant-question"
                 value={question}
                 onChange={e => setQuestion(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    submit();
+                  }
+                }}
                 maxLength={1000}
-                placeholder="Ask about mineral research…"
-                rows="2"
+                placeholder="Ask anything about minerals, patents, or green hydrogen…"
+                rows="1"
               />
               <div className="assistant-actions">
                 <div className="assistant-actions-left">
+                  <label htmlFor="assistant-operation" className="sr-only">
+                    Research type
+                  </label>
+                  <select
+                    id="assistant-operation"
+                    className="assistant-op-select"
+                    value={operation}
+                    onChange={e => setOperation(e.target.value)}
+                  >
+                    <option value="auto">Choose automatically</option>
+                    {['search', 'record', 'organisation', 'trends', 'gaps', 'coverage'].map(
+                      item => (
+                        <option key={item} value={item}>
+                          {item[0].toUpperCase() + item.slice(1)}
+                        </option>
+                      )
+                    )}
+                  </select>
                   <button
                     type="button"
+                    className="assistant-pill-btn"
                     onClick={() => {
                       stop();
                       setMessages([]);
@@ -361,7 +502,7 @@ export default function Assistant({ params, navigate }) {
                   {speechSupported && (
                     <button
                       type="button"
-                      className={listening ? 'assistant-mic active' : 'assistant-mic'}
+                      className={listening ? 'assistant-pill-btn assistant-mic active' : 'assistant-pill-btn assistant-mic'}
                       onClick={toggleVoiceInput}
                       disabled={busy}
                       aria-pressed={listening}
@@ -371,12 +512,16 @@ export default function Assistant({ params, navigate }) {
                   )}
                 </div>
                 {busy ? (
-                  <button type="button" onClick={stop}>
+                  <button type="button" className="assistant-pill-btn assistant-stop-btn" onClick={stop}>
                     Stop
                   </button>
                 ) : (
-                  <button className="primary" type="submit" disabled={!question.trim()}>
-                    Search evidence →
+                  <button
+                    className="assistant-send primary"
+                    type="submit"
+                    disabled={!question.trim()}
+                  >
+                    Search evidence ↑
                   </button>
                 )}
               </div>

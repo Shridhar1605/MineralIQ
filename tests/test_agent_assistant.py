@@ -143,3 +143,70 @@ def test_agent_endpoint_and_answer_stream_compatibility(monkeypatch):
     events2 = [json.loads(line) for line in stream2.text.splitlines() if line.strip()]
     types2 = [e["type"] for e in events2]
     assert "answer" in types2
+
+
+def test_hydrogen_and_followup_questions():
+    turn1 = run_agent(
+        "hey what about green hydrogen in india?",
+        records=api.RECORDS,
+        index=api.INDEX,
+        workspace=api.WORKSPACE,
+        periods=api.PERIODS,
+        live_external=False,
+    )
+    assert turn1["route"]["operation"] != "out_of_scope"
+    assert turn1["route"].get("hydrogen_context") is True
+    assert turn1["grounded"] is True
+    assert turn1["evidence"]
+    assert "nickel" in turn1["answer"].lower()
+    assert "graphite" in turn1["answer"].lower()
+
+    turn2 = run_agent(
+        "explain how critical minerals connect to that",
+        history=[
+            {
+                "role": "user",
+                "text": "hey what about green hydrogen in india?",
+                "route": turn1["route"],
+                "evidence_ids": [e["id"] for e in turn1["evidence"]],
+            }
+        ],
+        records=api.RECORDS,
+        index=api.INDEX,
+        workspace=api.WORKSPACE,
+        periods=api.PERIODS,
+        live_external=False,
+    )
+    assert turn2["route"]["operation"] == "explain"
+    assert turn2["route"].get("hydrogen_context") is True
+    assert turn2["grounded"] is True
+    assert "electrolyser" in turn2["answer"].lower()
+
+
+def test_ranking_highest_patent_mineral_and_org():
+    res_min = run_agent(
+        "explain what is the highest patent mineral",
+        records=api.RECORDS,
+        index=api.INDEX,
+        workspace=api.WORKSPACE,
+        periods=api.PERIODS,
+        live_external=False,
+    )
+    assert res_min["route"]["operation"] == "ranking"
+    assert res_min["grounded"] is True
+    assert res_min["chart"] is not None
+    assert "lithium" in res_min["answer"].lower()
+    assert "4" in res_min["answer"]
+    assert "background reference" not in res_min["answer"].lower()
+
+    res_org = run_agent(
+        "which organisation has the most patents?",
+        records=api.RECORDS,
+        index=api.INDEX,
+        workspace=api.WORKSPACE,
+        periods=api.PERIODS,
+        live_external=False,
+    )
+    assert res_org["route"]["operation"] == "ranking"
+    assert res_org["grounded"] is True
+    assert res_org["chart"] is not None
