@@ -22,9 +22,12 @@ if __name__ == '__main__':
     publication=last_month.replace(day=1).isoformat()
     for i in range(90):
         number = str(202500000000 + i)
+        abstract_text = 'Lithium geological mapping, mining and hydrometallurgy. Related study doi:10.1234/browser-study'
+        if i < 5:
+            abstract_text += ' Validated at pilot-scale.'
         rows.append({'source_id':'ipo_journal', 'kind':'patent','appl_no':number,
                      'source_url':f'https://example.test/journal#{number}', 'title':f'Lithium exploration and extraction process {i}',
-                     'abstract':'Lithium geological mapping, mining and hydrometallurgy. Related study doi:10.1234/browser-study',
+                     'abstract':abstract_text,
                      'applicants':['Test Organisation A' if i < 60 else 'Test Organisation B'],
                      'filing_date':'2025-01-01','publication_date':publication,'fetched_at':dt.date.today().isoformat(),'relevance':'in_scope'})
     repository.ingest(rows, 'ipo_journal', 'browser-test', bootstrap=True)

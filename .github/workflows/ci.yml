@@ -9,8 +9,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
-      - run: pip install -r requirements.txt
-      - name: Harvest saved samples
+      - run: pip install -r requirements.txt httpx pytest
         # The gates assert that harvested records reach search and the gap
         # matrix, so the raw store has to exist in CI too. No network: the
         # adapters parse fixtures/adapter_samples only.
@@ -85,7 +84,7 @@ jobs:
         with: {python-version: "3.11"}
       - uses: actions/setup-node@v4
         with: {node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json}
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt httpx
       - run: npm ci && npm run build && npx playwright install --with-deps chromium
         working-directory: frontend
       - run: python scripts/seed_workspace_demo.py
@@ -102,3 +101,25 @@ jobs:
         with:
           name: workspace-browser-results
           path: data/verification/
+
+  rust-upgrades:
+    name: rust core engine + hybrid AI tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pip install -r requirements.txt httpx pytest
+      - name: Run Rust unit tests and build mineraliq-fetch CLI
+        run: |
+          cargo test --manifest-path rust/mineraliq-core/Cargo.toml
+          cargo build --release --manifest-path rust/mineraliq-core/Cargo.toml --bin mineraliq-fetch
+      - name: Build mineraliq_core Python extension
+        run: |
+          export PYO3_PYTHON=$(which python3)
+          cargo build --release --manifest-path rust/mineraliq-core/Cargo.toml --features "python,extension-module" --lib
+          SITE=$(python3 -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
+          cp rust/mineraliq-core/target/release/libmineraliq_core.so "$SITE/mineraliq_core.so"
+      - name: Run Rust + AI upgrade tests
+        run: pytest -v tests/test_rust_upgrades.py
