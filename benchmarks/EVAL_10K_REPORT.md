@@ -4,7 +4,7 @@
 - **Answered Cleanly:** `10,000 / 10,000` (`100.00%`)
 - **Crashes / Unhandled Errors:** `0`
 - **Grounded Citation & Number Checks Passed:** `10,000 / 10,000` (`100.00%`)
-- **Throughput & Latency:** `3252.1 queries/sec` · p50 `0.265 ms` · p95 `0.613 ms` · p99 `0.803 ms` (total `3.075 s`)
+- **Throughput & Latency:** `12.5 queries/sec` · p50 `3.762 ms` · p95 `815.694 ms` · p99 `1785.773 ms` (total `797.652 s`)
 
 ## Tool & Accuracy Summary
 
