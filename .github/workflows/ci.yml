@@ -10,6 +10,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
       - run: pip install -r requirements.txt httpx pytest
+      - name: Harvest saved samples
         # The gates assert that harvested records reach search and the gap
         # matrix, so the raw store has to exist in CI too. No network: the
         # adapters parse fixtures/adapter_samples only.
