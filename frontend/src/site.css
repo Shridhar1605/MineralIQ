@@ -186,3 +186,64 @@ body { background: var(--canvas); }
 [data-contrast=high] img { filter: grayscale(1) contrast(1.2); }
 /* Links inside running text must not rely on colour alone (WCAG 1.4.1). */
 .task-list a, .plain-list a, .policy a, .glossary a, .faq a, .card p a { text-decoration: underline; text-underline-offset: 2px; }
+
+/* Gaps & opportunities page. Each status has a text label as well as a colour. */
+.page-toc { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; margin: 0 0 18px; font-size: 15px; }
+.page-toc a { text-decoration: underline; text-underline-offset: 2px; }
+.gap-selection p { margin: 0 0 6px; }
+.gap-selection details { margin-top: 10px; }
+.gap-selection summary { cursor: pointer; font-weight: 600; color: var(--action); }
+.gap-selection .analytics-filters { border: 0; box-shadow: none; padding: 14px 0 0; margin: 0; background: none; }
+.gap-caution { margin: 0 0 20px; font-size: 15px; line-height: 1.5; }
+.gap-why-share { max-width: 80ch; font-size: 15px; background: var(--canvas); border-radius: 6px; padding: 10px 14px; }
+.comparison-matrix:has(.gap-cell) { min-width: 980px; }
+.opportunity-list { list-style: none; padding: 0; margin: 16px 0; display: grid; gap: 16px; }
+.opportunity { border: 1px solid var(--line); border-left: 5px solid #2e7d5b; border-radius: 8px; padding: 18px 20px; background: var(--surface); }
+.opportunity-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.opportunity-head h3 { margin: 0; font-size: 20px; }
+.opportunity-rank { width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; background: #1f6046; color: #fff; font-weight: 600; }
+.opportunity-summary { font-size: 17px; line-height: 1.55; margin: 12px 0; }
+.gap-tag { font-size: 13px; font-weight: 600; padding: 3px 9px; border-radius: 4px; }
+.gap-tag.research { background: #e2f3ec; color: #1f6046; }
+.share-bars { display: grid; grid-template-columns: 130px 1fr 52px; gap: 8px 12px; align-items: center; max-width: 620px; margin: 6px 0 14px; font-size: 14px; }
+.share-bars b { text-align: right; font-variant-numeric: tabular-nums; }
+.share-track { height: 12px; background: #edf1f5; border-radius: 6px; overflow: hidden; }
+.share-track i { display: block; height: 100%; border-radius: 6px; }
+.share-track i.research { background: #2e7d5b; }
+.share-track i.patents { background: #285cc4; }
+.how-worked-out { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+.how-worked-out summary { cursor: pointer; font-weight: 600; }
+.how-worked-out > p { max-width: 75ch; }
+.gap-legend { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 14px; }
+.gap-legend li { display: flex; align-items: center; gap: 8px; }
+.gap-swatch { width: 18px; height: 18px; border-radius: 4px; border: 2px solid; }
+.gap-swatch.research, .gap-cell.research { background: #e2f3ec; border-color: #2e7d5b; }
+.gap-swatch.patents, .gap-cell.patents { background: #e8eefb; border-color: #285cc4; }
+.gap-swatch.few, .gap-cell.few { background: #f4f6f8; border-color: #c5cfda; }
+.gap-swatch.none, .gap-cell.none { background: #fff; border-color: #c5cfda; border-style: dashed; }
+.comparison-matrix td .gap-cell { min-height: 84px; border-width: 2px; border-style: solid; border-radius: 6px; font-family: inherit; font-size: 14px; align-items: flex-start; justify-content: center; gap: 2px; padding: 8px 10px; text-align: left; }
+.comparison-matrix td .gap-cell.none { border-style: dashed; }
+.gap-cell-status { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.gap-cell.research .gap-cell-status { color: #1f6046; }
+.gap-cell.patents .gap-cell-status { color: #1d4597; }
+.gap-cell.few .gap-cell-status, .gap-cell.none .gap-cell-status, .gap-cell.none span { color: #4f6377; }
+.comparison-matrix td .gap-cell[aria-pressed=true] { outline: 3px solid var(--ink); outline-offset: 2px; }
+.scroll-hint { display: none; font-size: 13px; }
+.gap-evidence { margin-top: 18px; padding: 18px; border: 2px solid var(--action); border-radius: 8px; background: #f8fbff; }
+.gap-evidence h3 { margin: 0; }
+.gap-evidence h3:focus { outline: none; }
+@media (max-width: 700px) {
+  .scroll-hint { display: block; }
+  .share-bars { grid-template-columns: 100px 1fr 46px; }
+  .opportunity { padding: 14px; }
+  .opportunity-head h3 { font-size: 18px; }
+}
+[data-contrast=high] .opportunity, [data-contrast=high] .gap-cell, [data-contrast=high] .gap-swatch,
+[data-contrast=high] .gap-evidence, [data-contrast=high] .gap-tag {
+  background: #000 !important; color: #fff !important; border-color: #fff !important;
+}
+[data-contrast=high] .gap-cell-status, [data-contrast=high] .gap-cell span { color: #fff !important; }
+[data-contrast=high] .share-track { background: #333; }
+[data-contrast=high] .share-track i.research { background: #7cff9e; }
+[data-contrast=high] .share-track i.patents { background: #ffeb3b; }
+[data-contrast=high] .opportunity-rank { background: #fff; color: #000; }

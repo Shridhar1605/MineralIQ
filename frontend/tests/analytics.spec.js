@@ -27,18 +27,25 @@ test('timeline coverage and month links reproduce search filters',async({page,re
  await page.screenshot({path:'../data/verification/provisional-trends.png',fullPage:true});
 });
 
-test('completed-period gap evidence is bounded and paginated',async({page,request})=>{
- const d=await (await request.get('/gaps/candidates')).json();
+const MINERAL={LI:'Lithium',REE:'Rare earths',GRA:'Graphite',CO:'Cobalt',NI:'Nickel'};
+const STAGE={exploration:'Exploration',mining:'Mining',beneficiation:'Beneficiation',extraction_refining:'Extraction / refining',materials:'Materials',recycling:'Recycling'};
+
+test('gap opportunities open their evidence in place and paginate',async({page,request})=>{
+ const d=await (await request.get('/gaps/candidates?limit=30')).json();
  await page.goto('/?page=gaps');
- await expect(page.getByRole('heading',{name:'Areas for investigation.',exact:true})).toBeVisible();
- await expect(page.getByRole('table',{name:'Minerals and value-chain stages in completed research periods'})).toBeVisible();
- await expect(page.getByText('Select an organisation to begin',{exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:"Where is India's research ahead of its patents?",exact:true})).toBeVisible();
+ await expect(page.getByRole('table',{name:'Research papers and patents by mineral and stage'})).toBeVisible();
+ await expect(page.getByText('Choose an organisation to begin',{exact:true})).toBeVisible();
  expect(await page.locator('.comparison-matrix tbody button').count()).toBe(30);
+ // Every box states its status in words, not only by colour.
+ await expect(page.locator('.comparison-matrix .gap-cell-status')).toHaveCount(30);
  if(!d.candidates.length){await expect(page.getByText(d.reason,{exact:true})).toBeVisible();return;}
+ await expect(page.locator('.opportunity')).toHaveCount(Math.min(3,d.candidates.length));
  const candidate=d.candidates[0];
- await page.getByRole('button',{name:/^Inspect evidence:/}).first().click();
+ await page.getByRole('button',{name:`See the papers and patents for ${MINERAL[candidate.mineral]} · ${STAGE[candidate.stage]}`,exact:true}).click();
  await expect(page).toHaveURL(new RegExp('cellMineral='+candidate.mineral));
- const evidence=page.getByRole('region',{name:'Selected cell evidence',exact:true});
+ // Evidence opens inside the card that was clicked, not at the bottom of the page.
+ const evidence=page.locator('.opportunity').first().getByRole('region',{name:'Selected cell evidence',exact:true});
  await expect(evidence).toBeVisible();
  const research=evidence.getByRole('region',{name:'Supporting research publications',exact:true});
  await expect(research).toContainText(`${candidate.research.toLocaleString('en-IN')} matching records`);
@@ -59,10 +66,26 @@ test('completed-period gap evidence is bounded and paginated',async({page,reques
  await expect(page.getByRole('dialog')).toBeVisible();
 });
 
+test('a map box opens its evidence right under the map and can be closed',async({page,request})=>{
+ const d=await (await request.get('/gaps/candidates?limit=30')).json();
+ test.skip(!d.effective_months.length,'no comparable months in this data');
+ const top=new Set(d.candidates.slice(0,3).map(c=>c.mineral+c.stage));
+ const cell=d.cells.find(c=>!top.has(c.mineral+c.stage));
+ await page.goto('/?page=gaps');
+ await page.getByRole('button',{name:new RegExp(`^${MINERAL[cell.mineral]}, ${STAGE[cell.stage].replace('/','\\/')}:`)}).click();
+ const map=page.locator('#gap-map');
+ await expect(map.getByRole('region',{name:'Selected cell evidence',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:`Papers and patents: ${MINERAL[cell.mineral]} · ${STAGE[cell.stage]}`,exact:true})).toBeFocused();
+ await map.getByRole('button',{name:'Close',exact:true}).click();
+ await expect(page).not.toHaveURL(/cellMineral=/);
+ await expect(map.getByRole('region',{name:'Selected cell evidence',exact:true})).toHaveCount(0);
+});
+
 test('analytics pages fit mobile and allow keyboard operation',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  for(const target of ['trends','gaps']){
   await page.goto('/?page='+target);
+  if(target==='gaps')await page.getByText('Change dates, mineral or stage',{exact:true}).click();
   await expect(page.getByRole('button',{name:'Apply analysis filters',exact:true})).toBeVisible();
   await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);

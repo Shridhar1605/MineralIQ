@@ -64,13 +64,13 @@ test("directory discovery, profile, linked record and bounded shared activity", 
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.getByRole("button", { name: "Close record" }).click();
   await page
-    .getByRole("button", { name: "Shared patent activity", exact: true })
+    .getByRole("button", { name: "Organisations doing similar work", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Comparable activity matrix" }),
+    page.getByRole("heading", { name: "2. Map of all minerals and stages" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Shared classified patent activity" }),
+    page.getByRole("heading", { name: "3. Find possible partners" }),
   ).toBeVisible();
   await expect(page.locator(".related-grid button").first()).toBeVisible();
   expect(
@@ -115,10 +115,10 @@ test("offline request failure offers retry without blocking the matrix", async (
   await page.route("**/gaps/candidates**", route => route.abort());
   await page.getByRole("link", { name: "Gaps & opportunities", exact: true }).click();
   await expect(
-    page.getByRole("alert").filter({ hasText: "comparable matrix" }),
+    page.getByRole("alert").filter({ hasText: "the comparison could not load" }),
   ).toBeVisible();
   await page.unroute("**/gaps/candidates**");
-  const retry = page.getByRole("alert").filter({ hasText: "comparable matrix" }).getByRole("button", { name: "Retry" });
+  const retry = page.getByRole("alert").filter({ hasText: "the comparison could not load" }).getByRole("button", { name: "Retry" });
   if (await retry.isVisible()) await retry.click({timeout: 2000}).catch(() => {});
   await expect(
     page.getByRole("button", { name: /Lithium, Exploration:/ }),
