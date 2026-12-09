@@ -457,12 +457,32 @@ _answer_lock = threading.Lock()
 class AssistantAnswerRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     context: dict = Field(default_factory=dict)
+    history: list[dict] = Field(default_factory=list, max_length=12)
+    live_tools: bool = True
 
 
 @app.get('/inference/status')
 def api_inference_status():
     from inference.provider import provider_for
     return {'assistant': provider_for('assistant').health(), 'classification': {'active_provider': 'embedded', 'remote_activation_ready': False}}
+
+
+@app.post('/assistant/agent')
+def api_assistant_agent(body: AssistantAnswerRequest, request: Request):
+    from inference.agent import run_agent
+    snapshot = _snapshot()
+    idx = snapshot.index if snapshot else INDEX
+    per = snapshot.analytics if snapshot else PERIODS
+    return run_agent(
+        body.question,
+        context=body.context,
+        history=body.history,
+        records=_records(),
+        index=idx,
+        workspace=_workspace(),
+        periods=per,
+        live_external=body.live_tools,
+    )
 
 
 @app.post('/assistant/answer')
@@ -482,6 +502,7 @@ def api_assistant_answer(body: AssistantAnswerRequest, request: Request):
         queue.append(now)
     import json
     from inference.assistant import plan, validate_answer
+    from inference.agent import run_agent
     from inference.provider import provider_for, InferenceError
     allowed = {'operation', 'record_id', 'organisation', 'mineral', 'stage', 'kind', 'start', 'end', 'relevance'}
     if set(body.context) - allowed:
@@ -493,9 +514,29 @@ def api_assistant_answer(body: AssistantAnswerRequest, request: Request):
     except ValueError:
         raise HTTPException(422, 'Invalid assistant context') from None
     data = assistant_context(planned)
+    snapshot = _snapshot()
+    idx = snapshot.index if snapshot else INDEX
+    per = snapshot.analytics if snapshot else PERIODS
+    agent_out = run_agent(
+        body.question,
+        context=body.context,
+        history=body.history,
+        records=_records(),
+        index=idx,
+        workspace=_workspace(),
+        periods=per,
+        live_external=body.live_tools,
+    )
     def stream():
         yield json.dumps({'type': 'evidence', 'data': data}, default=str) + '\n'
-        if not data['evidence'] and not data['result']:
+        yield json.dumps({
+            'type': 'enrichment',
+            'route': agent_out['route'],
+            'tools': agent_out['tools'],
+            'chart': agent_out['chart'],
+            'resources': agent_out['resources'],
+        }, default=str) + '\n'
+        if not data['evidence'] and not data['result'] and not agent_out['evidence']:
             yield json.dumps({'type': 'unavailable', 'message': 'No evidence was found for an answer.'}) + '\n'
             return
         try:
@@ -507,7 +548,10 @@ def api_assistant_answer(body: AssistantAnswerRequest, request: Request):
             else:
                 yield json.dumps({'type': 'answer', 'text': answer, 'model': response.get('model')}) + '\n'
         except InferenceError:
-            yield json.dumps({'type': 'unavailable', 'message': 'Answer generation is unavailable. The retrieved evidence remains available.'}) + '\n'
+            if os.getenv('MINERALIQ_AGENT_SYNTHESIS') == '1':
+                yield json.dumps({'type': 'answer', 'text': agent_out['answer'], 'model': 'mineraliq-agent-grounded'}) + '\n'
+            else:
+                yield json.dumps({'type': 'unavailable', 'message': 'Answer generation is unavailable. The retrieved evidence remains available.'}) + '\n'
     return StreamingResponse(stream(), media_type='application/x-ndjson')
 
 
