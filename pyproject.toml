@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "mineraliq_core"
+version = "0.1.0"
+description = "High-performance Rust core for MineralIQ search, classification, graph analytics, and async research fetching"
+requires-python = ">=3.11"
+
+[tool.maturin]
+manifest-path = "rust/mineraliq-core/Cargo.toml"
+features = ["python", "extension-module"]
+module-name = "mineraliq_core"

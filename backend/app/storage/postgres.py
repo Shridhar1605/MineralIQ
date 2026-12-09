@@ -122,7 +122,7 @@ class PostgresRepository:
     def migrate(self):
         with self.connection() as c:
             c.execute('SELECT pg_advisory_xact_lock(%s)', (LOCK,))
-            for path in (ROOT / 'db/schema_v1.sql', ROOT / 'db/002_live_feed.sql', ROOT / 'db/003_research_quality.sql', ROOT / 'db/004_ai_review.sql', ROOT / 'db/005_provisional_analytics.sql'):
+            for path in (ROOT / 'db/schema_v1.sql', ROOT / 'db/002_live_feed.sql', ROOT / 'db/003_research_quality.sql', ROOT / 'db/004_ai_review.sql', ROOT / 'db/005_provisional_analytics.sql', ROOT / 'db/006_hybrid_ai_upgrades.sql'):
                 c.execute(path.read_text())
             tax = json.loads((ROOT / 'taxonomy/taxonomy_v1.json').read_text())
             c.execute('INSERT INTO taxonomy_versions(version,payload) VALUES(%s,%s) ON CONFLICT DO NOTHING',

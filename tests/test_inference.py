@@ -35,7 +35,23 @@ def test_answer_sends_evidence_before_failure(monkeypatch):
     assert result.status_code == 200
     events = [json.loads(line) for line in result.text.splitlines()]
     assert events[0]['type'] == 'evidence' and events[0]['data']['evidence']
-    assert events[1]['type'] == 'unavailable'
+    # The agent's enrichment (route, chart, resources) may follow the evidence;
+    # with no generator and MINERALIQ_AGENT_SYNTHESIS unset, the stream must
+    # still end by saying generation is unavailable, never with an answer.
+    assert [e['type'] for e in events[1:-1]] in ([], ['enrichment'])
+    assert events[-1]['type'] == 'unavailable'
+
+
+def test_answer_uses_grounded_synthesis_only_when_enabled(monkeypatch):
+    class Broken:
+        def call(self, *args): raise InferenceError('offline')
+    monkeypatch.setattr('inference.provider.provider_for', lambda _: Broken())
+    monkeypatch.setenv('MINERALIQ_AGENT_SYNTHESIS', '1')
+    client = TestClient(main.app)
+    result = client.post('/assistant/answer', json={'question': 'lithium', 'context': {}, 'live_tools': False})
+    events = [json.loads(line) for line in result.text.splitlines()]
+    assert events[0]['type'] == 'evidence'
+    assert events[-1]['type'] == 'answer' and events[-1]['model'] == 'mineraliq-agent-grounded'
 
 
 def test_answer_rejects_unrecognised_context():
