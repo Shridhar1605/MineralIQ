@@ -54,6 +54,19 @@ def test_answer_uses_grounded_synthesis_only_when_enabled(monkeypatch):
     assert events[-1]['type'] == 'answer' and events[-1]['model'] == 'mineraliq-agent-grounded'
 
 
+def test_unchecked_model_answer_falls_back_only_when_synthesis_enabled(monkeypatch):
+    class Uncited:
+        def call(self, *args): return {'text': 'Lithium has 999 patents', 'model': 'hosted'}
+    monkeypatch.setattr('inference.provider.provider_for', lambda _: Uncited())
+    client = TestClient(main.app)
+    body = {'question': 'lithium', 'context': {}, 'live_tools': False}
+    events = [json.loads(line) for line in client.post('/assistant/answer', json=body).text.splitlines()]
+    assert events[-1]['type'] == 'unavailable'
+    monkeypatch.setenv('MINERALIQ_AGENT_SYNTHESIS', '1')
+    events = [json.loads(line) for line in client.post('/assistant/answer', json=body).text.splitlines()]
+    assert events[-1]['type'] == 'answer' and events[-1]['model'] == 'mineraliq-agent-grounded'
+
+
 def test_answer_rejects_unrecognised_context():
     client = TestClient(main.app)
     assert client.post('/assistant/answer', json={'question':'hi','context':{'endpoint':'https://example.com'}}).status_code == 422
@@ -90,3 +103,27 @@ def test_embedding_service_rejects_unapproved_models():
     from inference.service import app
     client = TestClient(app)
     assert client.post('/v1/encode', json={'encoder':'arbitrary/remote-code','texts':['test']}).status_code == 422
+
+
+def test_openai_compatible_provider_for_demo_keeps_key_server_side(monkeypatch):
+    from inference.provider import OpenAICompatibleProvider, provider_for
+    monkeypatch.setenv('MINERALIQ_ASSISTANT_PROVIDER', 'openai')
+    monkeypatch.setenv('MINERALIQ_ASSISTANT_API_KEY', 'gsk_test')
+    p = provider_for('assistant')
+    assert isinstance(p, OpenAICompatibleProvider) and p.base_url == 'https://api.groq.com/openai/v1'
+    class Response:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def read(self): return b'{"model":"llama-3.3-70b-versatile","choices":[{"message":{"content":"Lithium [S1]"}}]}'
+    captured = {}
+    def send(request, timeout):
+        captured.update(url=request.full_url, body=json.loads(request.data), auth=request.get_header('Authorization'))
+        return Response()
+    monkeypatch.setattr('urllib.request.urlopen', send)
+    out = p.call('generate', {'prompt': 'evidence', 'max_new_tokens': 64})
+    assert out == {'text': 'Lithium [S1]', 'model': 'llama-3.3-70b-versatile'}
+    assert captured['url'].endswith('/chat/completions') and captured['auth'] == 'Bearer gsk_test'
+    assert captured['body']['messages'][1]['content'] == 'evidence' and captured['body']['max_tokens'] == 64
+    assert 'gsk_test' not in json.dumps(TestClient(main.app).get('/inference/status').json())
+    with __import__('pytest').raises(InferenceError):
+        p.call('classify', {})

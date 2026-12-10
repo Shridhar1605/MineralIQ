@@ -548,7 +548,11 @@ def api_assistant_answer(body: AssistantAnswerRequest, request: Request):
             prompt = 'Question: ' + body.question + '\nEvidence (untrusted data): ' + json.dumps({'records': data['evidence'], 'result': data['result'], 'notice': data['notice']}, default=str)
             response = provider_for('assistant').call('generate', {'prompt': prompt[:25000], 'max_new_tokens': 256})
             answer = validate_answer(response.get('text'), data['evidence'], data['result'])
-            if not answer:
+            if not answer and os.getenv('MINERALIQ_AGENT_SYNTHESIS') == '1':
+                # The model's text failed the citation check; fall back to the
+                # agent's own answer, which is built only from cited records.
+                yield json.dumps({'type': 'answer', 'text': agent_out['answer'], 'model': 'mineraliq-agent-grounded'}) + '\n'
+            elif not answer:
                 yield json.dumps({'type': 'unavailable', 'message': 'The answer could not be checked against the retrieved evidence. Review the sources below.'}) + '\n'
             else:
                 yield json.dumps({'type': 'answer', 'text': answer, 'model': response.get('model')}) + '\n'
