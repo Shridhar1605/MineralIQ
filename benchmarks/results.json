@@ -1,0 +1,108 @@
+{
+  "generated_at": "2026-12-09T21:54:24.539110+00:00",
+  "search": {
+    "1000": {
+      "old_build_ms": 6.27,
+      "new_build_ms": 41.76,
+      "old_p50_ms": 0.859,
+      "new_p50_ms": 0.131,
+      "old_p95_ms": 2.983,
+      "new_p95_ms": 0.367,
+      "old_p99_ms": 3.871,
+      "new_p99_ms": 0.49,
+      "old_qps": 812.0,
+      "new_qps": 6519.8,
+      "speedup_p50": 6.53,
+      "quality": {
+        "golden_queries_old": {
+          "recall_at_10": 1.0,
+          "mrr_at_10": 1.0
+        },
+        "golden_queries_new": {
+          "recall_at_10": 0.9,
+          "mrr_at_10": 0.8417
+        },
+        "formula_typo_queries_old": {
+          "recall_at_10": 0.75,
+          "mrr_at_10": 0.5
+        },
+        "formula_typo_queries_new": {
+          "recall_at_10": 1.0,
+          "mrr_at_10": 0.75
+        }
+      }
+    },
+    "10000": {
+      "old_build_ms": 81.63,
+      "new_build_ms": 413.18,
+      "old_p50_ms": 9.778,
+      "new_p50_ms": 1.875,
+      "old_p95_ms": 36.99,
+      "new_p95_ms": 6.198,
+      "old_p99_ms": 52.53,
+      "new_p99_ms": 7.195,
+      "old_qps": 69.6,
+      "new_qps": 451.0,
+      "speedup_p50": 5.21
+    },
+    "25000": {
+      "old_build_ms": 329.08,
+      "new_build_ms": 1220.18,
+      "old_p50_ms": 25.614,
+      "new_p50_ms": 5.467,
+      "old_p95_ms": 107.503,
+      "new_p95_ms": 16.859,
+      "old_p99_ms": 154.526,
+      "new_p99_ms": 21.086,
+      "old_qps": 25.7,
+      "new_qps": 161.7,
+      "speedup_p50": 4.69
+    }
+  },
+  "classifier": {
+    "parity_rate": 1.0,
+    "1000": {
+      "old_ms": 116.54,
+      "new_ms": 11.28,
+      "old_records_per_sec": 8580.8,
+      "new_records_per_sec": 88626.3,
+      "speedup": 10.33
+    },
+    "10000": {
+      "old_ms": 1162.04,
+      "new_ms": 109.25,
+      "old_records_per_sec": 8605.5,
+      "new_records_per_sec": 91530.5,
+      "speedup": 10.64
+    }
+  },
+  "analytics": {
+    "1000": {
+      "old_ms": 1.28,
+      "new_graph_ms": 2.18,
+      "new_burst_ms": 6.63,
+      "new_total_ms": 8.81
+    },
+    "10000": {
+      "old_ms": 11.59,
+      "new_graph_ms": 16.92,
+      "new_burst_ms": 62.93,
+      "new_total_ms": 79.85
+    }
+  },
+  "fetcher": {
+    "endpoints": 60,
+    "simulated_rtt_ms": 30,
+    "old_seq_sec": 2.368,
+    "old_docs_per_sec": 25.34,
+    "new_cold_sec": 0.254,
+    "new_cold_docs_per_sec": 236.3,
+    "new_warm_304_sec": 0.24,
+    "new_warm_cached_304": 60,
+    "speedup_cold": 9.33,
+    "speedup_warm": 9.85,
+    "cold_bytes": 9746,
+    "warm_bytes": 0
+  },
+  "rss_mb": 0.0
+}
